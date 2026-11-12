@@ -1,0 +1,29 @@
+[
+  {
+    "alias": [],
+    "command": "troubleshoot:industries-cpq:cart-config-checks",
+    "flagAliases": [],
+    "flagChars": ["a", "c", "i", "o", "q", "r", "t"],
+    "flags": [
+      "account-id",
+      "cart-id",
+      "flags-dir",
+      "json",
+      "namespace",
+      "order-id",
+      "quote-id",
+      "record-id",
+      "record-type",
+      "target-org"
+    ],
+    "plugin": "@salesforce/plugin-troubleshoot"
+  },
+  {
+    "alias": [],
+    "command": "troubleshoot:industries-cpq:catalog-config-checks",
+    "flagAliases": [],
+    "flagChars": ["a", "l", "o", "p"],
+    "flags": ["account-id", "flags-dir", "json", "namespace", "price-list-id", "product-id", "target-org"],
+    "plugin": "@salesforce/plugin-troubleshoot"
+  }
+]

@@ -1,0 +1,33 @@
+---
+description: Keep sf-plugin messages and JSON schemas in sync when adding or changing commands
+globs: src/commands/**/*.ts,messages/**/*.md,schemas/**/*.json,package.json
+alwaysApply: false
+---
+
+# Messages and schemas for sf commands
+
+Only `src/commands/**/*.ts` becomes a CLI command. Path under `src/commands/` is the command id (`troubleshoot/industries-cpq/catalog-config-checks.ts` → `sf troubleshoot industries-cpq catalog-config-checks`). `src/utils`, `src/types`, and `src/index.ts` are libraries.
+
+## When a command is added or its flags, help text, or return type change
+
+1. Message bundle name is the second argument of `Messages.loadMessages`. File is `messages/<bundle>.md` (dots stay dots). This plugin uses the command path with `/` → `.`.
+2. Every `messages.getMessage('key')` / `getMessages('key')` needs a `# key` heading in that file. Required help keys: `summary`, `description`, `examples`, and `flags.<flag-name>.summary` for each flag. Runtime strings (`results.header`, and so on) are extra headings. Use `%s` for `getMessage(key, [args])`. Examples:
+
+```markdown
+# examples
+
+- Diagnose assets for an account:
+
+  <%= config.bin %> <%= command.id %> --account-id 001000000000000 --target-org my-org
+```
+
+3. In `package.json` `oclif.topics`, add or update the topic and each subtopic folder (`troubleshoot`, `industries-cpq`) with a `description`.
+4. Schema file name comes from the oclif command id. Replace `-` with `__`, then `:` with `-`: `troubleshoot:industries-cpq:catalog-config-checks` → `schemas/troubleshoot-industries__cpq-catalog__config__checks.json`. Generate it from the exported `run()` return type. Avoid index signatures and `Record<string, unknown>` on that type; they make schema generation fail or emit an empty object. Short flag characters must be unique on the command, including `-o` from `--target-org`.
+5. Regenerate, then confirm the committed file matches:
+
+```bash
+./bin/dev.js schema:generate
+./bin/dev.js schema:compare
+```
+
+6. Delete the message file and schema when the command file is deleted. One command, one message bundle, one schema. Do not share a bundle across commands unless the code loads that shared name.
