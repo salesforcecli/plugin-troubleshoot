@@ -1,0 +1,211 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$ref": "#/definitions/DiagnosticResult",
+  "definitions": {
+    "DiagnosticResult": {
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string"
+        },
+        "accountId": {
+          "type": "string"
+        },
+        "failIdsFile": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/DiagnosticStatus"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Finding"
+          }
+        }
+      },
+      "required": ["status", "summary", "findings"],
+      "additionalProperties": false,
+      "description": "Generic diagnostic result structure"
+    },
+    "DiagnosticStatus": {
+      "type": "string",
+      "enum": ["pass", "fail", "warning", "error"],
+      "description": "Status of a diagnostic check"
+    },
+    "Finding": {
+      "type": "object",
+      "properties": {
+        "check": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/definitions/DiagnosticStatus"
+        },
+        "message": {
+          "type": "string"
+        },
+        "affectedRecords": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/AffectedRecord"
+          }
+        },
+        "details": {
+          "$ref": "#/definitions/FindingDetails"
+        }
+      },
+      "required": ["check", "status", "message"],
+      "additionalProperties": false,
+      "description": "Individual diagnostic finding"
+    },
+    "AffectedRecord": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "lineNumber": {
+          "type": "string"
+        },
+        "assetCount": {
+          "type": "number"
+        },
+        "orderItemId": {
+          "type": "string"
+        },
+        "productName": {
+          "type": "string"
+        },
+        "productId": {
+          "type": ["string", "null"]
+        },
+        "priceListName": {
+          "type": "string"
+        },
+        "priceListId": {
+          "type": "string"
+        },
+        "relatedProductId": {
+          "type": "string"
+        },
+        "promotionId": {
+          "type": "string"
+        },
+        "promotionItemId": {
+          "type": "string"
+        },
+        "overriddenAttributeAssignmentId": {
+          "type": "string"
+        },
+        "parentProductId": {
+          "type": "string"
+        },
+        "childProductId": {
+          "type": "string"
+        },
+        "responseCount": {
+          "type": "number"
+        },
+        "overrideType": {
+          "type": "string"
+        },
+        "overriddenProductChildItemId": {
+          "type": "string"
+        },
+        "overridingProductChildItemId": {
+          "type": "string"
+        },
+        "attributeId": {
+          "type": "string"
+        },
+        "objectId": {
+          "type": "string"
+        },
+        "displaySequence": {
+          "type": ["string", "number"]
+        },
+        "attributeDisplaySequence": {
+          "type": ["string", "number"]
+        },
+        "sellingEndDate": {
+          "type": "string"
+        },
+        "productCode": {
+          "type": "string"
+        },
+        "duplicateCount": {
+          "type": "number"
+        },
+        "objectApiName": {
+          "type": "string"
+        },
+        "objectClassName": {
+          "type": "string"
+        },
+        "missingParentLineNumber": {
+          "type": "string"
+        },
+        "issue": {
+          "type": "string"
+        },
+        "activeEntryCount": {
+          "type": "number"
+        },
+        "sourceFrlField": {
+          "type": "string"
+        },
+        "attributeCount": {
+          "type": "number"
+        },
+        "attributeSource": {
+          "type": "string"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false,
+      "description": "Record affected by a diagnostic finding"
+    },
+    "FindingDetails": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "type": ["string", "null"]
+        },
+        "limitReached": {
+          "type": "boolean"
+        },
+        "limit": {
+          "type": "number"
+        },
+        "totalOrderItems": {
+          "type": "number"
+        },
+        "unassetizedOrderItems": {
+          "type": "number"
+        },
+        "totalChildItems": {
+          "type": "number"
+        },
+        "totalLineItems": {
+          "type": "number"
+        },
+        "totalAttributes": {
+          "type": "number"
+        },
+        "report": {
+          "type": "string",
+          "description": "Shown under a passing or warning result. Other checks leave this unset."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Extra context returned with a finding. Fields are optional because each check sets only the ones it measures."
+    }
+  }
+}

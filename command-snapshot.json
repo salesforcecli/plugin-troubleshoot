@@ -1,0 +1,26 @@
+[
+  {
+    "alias": [],
+    "command": "troubleshoot:industries-cpq:check-cart",
+    "flagAliases": [],
+    "flagChars": ["o"],
+    "flags": ["api-version", "cart-id", "flags-dir", "json", "namespace", "output-dir", "target-org"],
+    "plugin": "@salesforce/plugin-troubleshoot"
+  },
+  {
+    "alias": [],
+    "command": "troubleshoot:industries-cpq:check-catalog",
+    "flagAliases": [],
+    "flagChars": ["o"],
+    "flags": ["api-version", "flags-dir", "json", "namespace", "output-dir", "target-org"],
+    "plugin": "@salesforce/plugin-troubleshoot"
+  },
+  {
+    "alias": [],
+    "command": "troubleshoot:industries-cpq:check-compiled-data",
+    "flagAliases": [],
+    "flagChars": ["o"],
+    "flags": ["api-version", "flags-dir", "json", "namespace", "output-dir", "price-list-id", "target-org"],
+    "plugin": "@salesforce/plugin-troubleshoot"
+  }
+]

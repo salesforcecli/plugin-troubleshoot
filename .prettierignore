@@ -1,0 +1,7 @@
+# Prettier treats __ as Markdown bold. These files contain Salesforce API
+# names such as AttributeMetadata__c, and the message bundles are printed
+# literally in the CLI. Formatting them rewrites __c to **c or \_\_c.
+README.md
+VALIDATIONS.md
+messages/troubleshoot.industries-cpq.check-catalog.md
+messages/troubleshoot.industries-cpq.check-compiled-data.md

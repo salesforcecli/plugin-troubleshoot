@@ -1,0 +1,281 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$ref": "#/definitions/CheckCompiledDataResult",
+  "definitions": {
+    "CheckCompiledDataResult": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["pass", "fail", "error"],
+          "description": "The worst report status: `error` if any price list could not be checked, else `fail`, else `pass`."
+        },
+        "reports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CompiledDataReport"
+          },
+          "description": "One report per price list checked."
+        },
+        "inactivePriceLists": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "name"],
+            "additionalProperties": false
+          },
+          "description": "Price lists that are not active. They are listed and not checked. Unset when there are none."
+        },
+        "failIdsFile": {
+          "type": "string",
+          "description": "Path of the file listing every missing, excluded, stale, and unreadable id. Unset when the run found none."
+        }
+      },
+      "required": ["status", "reports"],
+      "additionalProperties": false
+    },
+    "CompiledDataReport": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["pass", "fail", "error"],
+          "description": "`error` means the price list could not be checked, so no pass or fail was reached."
+        },
+        "summary": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string",
+          "description": "Why the price list could not be checked. Set only when status is `error`."
+        },
+        "priceListId": {
+          "type": "string"
+        },
+        "orderOnly": {
+          "type": "boolean"
+        },
+        "versioning": {
+          "type": "boolean"
+        },
+        "includeNonOrderableInPcp": {
+          "type": "boolean"
+        },
+        "enhancedCaching": {
+          "type": "boolean"
+        },
+        "compileFamily": {
+          "$ref": "#/definitions/CompileFamily"
+        },
+        "featureMode": {
+          "$ref": "#/definitions/FeatureMode"
+        },
+        "snapshots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/SnapshotInfo"
+          }
+        },
+        "selectedSnapshotIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "largestSnapshotId": {
+          "type": ["string", "null"]
+        },
+        "largestSnapshotStatus": {
+          "type": ["string", "null"]
+        },
+        "counts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/CompiledCount"
+          }
+        },
+        "unreadableCacheKeys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "staleCacheKeys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "orgScope": {
+          "type": "object",
+          "properties": {
+            "unreadableCacheKeys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "staleCacheKeys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "selectedSnapshotIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["unreadableCacheKeys", "staleCacheKeys", "selectedSnapshotIds"],
+          "additionalProperties": false,
+          "description": "The unreadable keys, stale keys, and snapshot ids found by the org-wide jobs alone. Present only on the report that ran them. Later price lists copy these, and none of the first price list's own keys."
+        }
+      },
+      "required": [
+        "status",
+        "summary",
+        "priceListId",
+        "orderOnly",
+        "versioning",
+        "includeNonOrderableInPcp",
+        "enhancedCaching",
+        "compileFamily",
+        "featureMode",
+        "snapshots",
+        "selectedSnapshotIds",
+        "largestSnapshotId",
+        "largestSnapshotStatus",
+        "counts",
+        "unreadableCacheKeys",
+        "staleCacheKeys"
+      ],
+      "additionalProperties": false
+    },
+    "CompileFamily": {
+      "type": "string",
+      "enum": ["cart", "standard-dc"]
+    },
+    "FeatureMode": {
+      "type": "string",
+      "enum": ["custom-setting", "default"]
+    },
+    "SnapshotInfo": {
+      "type": "object",
+      "properties": {
+        "recordId": {
+          "type": "string"
+        },
+        "snapshotId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "name": {
+          "type": ["string", "null"]
+        },
+        "effectiveEndDate": {
+          "type": ["string", "null"]
+        }
+      },
+      "required": ["recordId", "snapshotId", "status", "name", "effectiveEndDate"],
+      "additionalProperties": false
+    },
+    "CompiledCount": {
+      "type": "object",
+      "properties": {
+        "job": {
+          "type": "string",
+          "description": "Compile job that owns this row. Sections are printed in job order."
+        },
+        "check": {
+          "type": "string"
+        },
+        "entity": {
+          "type": "string",
+          "description": "Object API name in the vlocity_cmt namespace. Product2 and PricebookEntry are standard objects."
+        },
+        "detail": {
+          "type": ["string", "null"],
+          "description": "Set when several checks read the same object, so the row stays distinct."
+        },
+        "scope": {
+          "$ref": "#/definitions/CountScope"
+        },
+        "source": {
+          "type": "number"
+        },
+        "cache": {
+          "type": "number"
+        },
+        "missing": {
+          "type": "number"
+        },
+        "excluded": {
+          "type": "number"
+        },
+        "snapshotScoped": {
+          "type": "boolean"
+        },
+        "snapshotId": {
+          "type": ["string", "null"]
+        },
+        "missingIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "excludedIds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/ExcludedId"
+          }
+        }
+      },
+      "required": [
+        "job",
+        "check",
+        "entity",
+        "detail",
+        "scope",
+        "source",
+        "cache",
+        "missing",
+        "excluded",
+        "snapshotScoped",
+        "snapshotId",
+        "missingIds",
+        "excludedIds"
+      ],
+      "additionalProperties": false
+    },
+    "CountScope": {
+      "type": "string",
+      "enum": ["price-list", "org"]
+    },
+    "ExcludedId": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "reason"],
+      "additionalProperties": false
+    }
+  }
+}
