@@ -102,7 +102,7 @@ async function loadQuoteItems(quoteId: string, conn: OrgReader): Promise<LineIte
   } catch (error) {
     return {
       check: 'fetch_cart_context',
-      status: 'fail',
+      status: 'error',
       message: `Failed to fetch cart context: ${errorMessage(error)}`,
     };
   }
@@ -252,7 +252,7 @@ async function checkQuoteLineItemAssetReferenceId(quoteId: string, conn: OrgRead
   } catch (error) {
     return {
       check: 'quote_line_item_asset_reference_integrity',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check null AssetReferenceId on QuoteLineItem: ${errorMessage(error)}`,
     };
   }

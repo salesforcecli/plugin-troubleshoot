@@ -17,7 +17,7 @@
 /**
  * Status of a diagnostic check
  */
-export type DiagnosticStatus = 'pass' | 'fail' | 'warning';
+export type DiagnosticStatus = 'pass' | 'fail' | 'warning' | 'error';
 
 /**
  * Generic diagnostic result structure

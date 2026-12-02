@@ -17,7 +17,7 @@
 import type { OrgReader } from '../org-reader.js';
 import { AffectedRecord, Finding } from '../../../types/diagnostic-results.js';
 import { GroupedCartChecks } from '../display-diagnostic.js';
-import { escapeSoqlString, executeQuery } from '../salesforce-query.js';
+import { escapeSoqlString, executeLookup, executeQuery, soqlInList, toChunks } from '../salesforce-query.js';
 import {
   checkActivePricebookEntries,
   checkActivePriceList,
@@ -32,7 +32,7 @@ import {
 
 type Asset = {
   Id: string;
-  vlocity_cmt__OrderItemId__c?: string | null;
+  vlocity_cmt__OrderProductId__c?: string | null;
 };
 
 type Order = {
@@ -60,7 +60,7 @@ const ORDER_PRICEBOOK =
   'Check that exactly one active PricebookEntry exists for the OrderItem Product2Id, the Order Pricebook2Id, and CurrencyIsoCode';
 const ORDER_ADJUSTMENT = 'Check that PricingVariableId__c is populated on OrderPriceAdjustment__c records';
 const ORDER_ASSET_MAP =
-  'Check that OrderItemId__c on Asset records matches each OrderItem when Order Status is Activated or Completed';
+  'Check that OrderProductId__c on Asset records matches each OrderItem when Order Status is Activated or Completed';
 
 type CheckedFindings = {
   findings: Finding[];
@@ -107,7 +107,7 @@ async function loadOrderItems(orderId: string, conn: OrgReader): Promise<LineIte
   } catch (error) {
     return {
       check: 'fetch_order_items',
-      status: 'fail',
+      status: 'error',
       message: `Failed to fetch order items: ${errorMessage(error)}`,
     };
   }
@@ -240,7 +240,7 @@ async function checkNullRootItemId(orderId: string, conn: OrgReader): Promise<Fi
   } catch (error) {
     return {
       check: 'order_item_root_item_integrity',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check null RootItemId on OrderItem: ${errorMessage(error)}`,
     };
   }
@@ -266,7 +266,7 @@ async function checkOrderPriceAdjustments(orderId: string, conn: OrgReader): Pro
   } catch (error) {
     return {
       check: 'order_price_adjustment_pricing_variable',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check order price adjustments: ${errorMessage(error)}`,
     };
   }
@@ -286,7 +286,7 @@ async function checkOrderPriceAdjustments(orderId: string, conn: OrgReader): Pro
   };
 }
 
-/** For an Activated or Completed order, fail when an order item has no matching asset OrderItemId__c. */
+/** For an Activated or Completed order, fail when an order item has no matching asset OrderProductId__c. */
 async function checkOrderItemToAssetMapping(orderId: string, conn: OrgReader): Promise<Finding> {
   let orderItems: LineItemRecord[];
   try {
@@ -294,18 +294,18 @@ async function checkOrderItemToAssetMapping(orderId: string, conn: OrgReader): P
   } catch (error) {
     return {
       check: 'order_item_asset_mapping',
-      status: 'fail',
+      status: 'error',
       message: `Failed to fetch order items: ${errorMessage(error)}`,
     };
   }
   const escapedOrderId = escapeSoqlString(orderId);
   let orders: Order[];
   try {
-    orders = await executeQuery<Order>(conn, `SELECT Id, Status FROM Order WHERE Id='${escapedOrderId}'`);
+    orders = await executeLookup<Order>(conn, `SELECT Id, Status FROM Order WHERE Id='${escapedOrderId}'`);
   } catch (error) {
     return {
       check: 'order_item_asset_mapping',
-      status: 'fail',
+      status: 'error',
       message: `Failed to fetch order status: ${errorMessage(error)}`,
     };
   }
@@ -320,22 +320,28 @@ async function checkOrderItemToAssetMapping(orderId: string, conn: OrgReader): P
       }' - assetization mapping check skipped (only applicable to Activated/Completed orders with order items)`,
     };
   }
-  let assets: Asset[];
+  const assetizedOrderItemIds = new Set<string>();
   try {
-    assets = await executeQuery<Asset>(
-      conn,
-      `SELECT Id, Name, vlocity_cmt__OrderItemId__c FROM Asset WHERE vlocity_cmt__OrderItemId__c IN (${orderItems
-        .map((item) => `'${escapeSoqlString(item.Id)}'`)
-        .join(',')})`
-    );
+    for (const chunk of toChunks(orderItems)) {
+      // Each chunk is its own query so a large order stays inside the SOQL length limit.
+      // eslint-disable-next-line no-await-in-loop
+      const assets = await executeQuery<Asset>(
+        conn,
+        `SELECT Id, vlocity_cmt__OrderProductId__c FROM Asset WHERE vlocity_cmt__OrderProductId__c IN (${soqlInList(
+          chunk.map((item) => item.Id)
+        )})`
+      );
+      for (const asset of assets) {
+        if (asset.vlocity_cmt__OrderProductId__c) assetizedOrderItemIds.add(asset.vlocity_cmt__OrderProductId__c);
+      }
+    }
   } catch (error) {
     return {
       check: 'order_item_asset_mapping',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check order item to asset mapping: ${errorMessage(error)}`,
     };
   }
-  const assetizedOrderItemIds = new Set(assets.map((asset) => asset.vlocity_cmt__OrderItemId__c));
   const affectedRecords: AffectedRecord[] = orderItems
     .filter((item) => !assetizedOrderItemIds.has(item.Id))
     .map((item) => ({ id: item.Id, productName: item.Product2?.Name ?? 'Unknown' }));

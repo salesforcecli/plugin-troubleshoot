@@ -16,12 +16,12 @@
 
 import type { OrgReader } from '../org-reader.js';
 import { AffectedRecord, Finding } from '../../../types/diagnostic-results.js';
-import { executeQuery, forEachQueryRecord } from '../salesforce-query.js';
+import { executeQuery, forEachQueryRecord, isTrue } from '../salesforce-query.js';
 
 type EntityFilterRow = {
   Id: string;
   Name?: string | null;
-  vlocity_cmt__IsActive__c?: boolean | null;
+  vlocity_cmt__IsActive__c?: boolean | string | null;
   vlocity_cmt__FilterOnObjectName__c?: string | null;
 };
 
@@ -80,7 +80,7 @@ function findingFrom(
 function queryFailure(check: string, label: string, error: unknown): Finding {
   return {
     check,
-    status: 'fail',
+    status: 'error',
     message: `Failed to check ${label}: ${errorMessage(error)}`,
   };
 }
@@ -126,7 +126,7 @@ async function checkFiltersWithoutConditions(conn: OrgReader): Promise<Finding> 
         affectedRecords.push({
           id: row.Id,
           name: row.Name ?? undefined,
-          issue: row.vlocity_cmt__IsActive__c === true ? 'Active' : 'Inactive',
+          issue: isTrue(row.vlocity_cmt__IsActive__c) ? 'Active' : 'Inactive',
         });
       }
     );

@@ -69,7 +69,7 @@ export function unreadableBundleChecks(loadError: string): CatalogCheck[] {
       findings: [
         {
           check: 'asset_bundle',
-          status: 'fail',
+          status: 'error',
           message: `Failed to resolve the root asset bundle: ${loadError}`,
         },
       ],
@@ -168,39 +168,53 @@ async function checkCommercialIntegrity(bundle: CartAssetBundle, conn: OrgReader
   ];
 }
 
-/** Fail when the same line number appears on more than one asset in the bundle. */
+/**
+ * Fail when the same line number appears on more than one asset under the same bundle. Line numbers are
+ * scoped to a bundle, so two roots from different original orders can both be 0001. Blank line numbers
+ * are reported by the missing-line-number check and skipped here.
+ */
 async function checkDuplicateLineNumbers(bundle: CartAssetBundle, conn: OrgReader): Promise<Finding> {
-  const counts = new Map<string, number>();
+  type Row = {
+    Id: string;
+    vlocity_cmt__LineNumber__c?: string | null;
+    vlocity_cmt__RootItemId__c?: string | null;
+    vlocity_cmt__AssetReferenceId__c?: string | null;
+  };
+  const groups = new Map<string, { lineNumber: string; ids: string[] }>();
   try {
-    await forEachBundleAsset<{ vlocity_cmt__LineNumber__c?: string | null }>(
+    await forEachBundleAsset<Row>(
       conn,
       bundle,
-      'SELECT vlocity_cmt__LineNumber__c',
+      'SELECT Id, vlocity_cmt__LineNumber__c, vlocity_cmt__RootItemId__c, vlocity_cmt__AssetReferenceId__c',
       (record) => {
-        const lineNumber = record.vlocity_cmt__LineNumber__c ?? 'NULL';
-        counts.set(lineNumber, (counts.get(lineNumber) ?? 0) + 1);
+        const lineNumber = record.vlocity_cmt__LineNumber__c?.trim();
+        if (!lineNumber) return;
+        const root = [record.vlocity_cmt__RootItemId__c, record.vlocity_cmt__AssetReferenceId__c, record.Id]
+          .map((value) => value?.trim())
+          .find((value) => value);
+        const key = `${root ?? record.Id}\u0000${lineNumber}`;
+        const group = groups.get(key) ?? { lineNumber, ids: [] };
+        group.ids.push(record.Id);
+        groups.set(key, group);
       }
     );
   } catch (error) {
     return {
       check: 'duplicate_line_numbers',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check duplicate line numbers: ${errorMessage(error)}`,
     };
   }
-  const affectedRecords: AffectedRecord[] = [...counts.entries()]
-    .filter(([, count]) => count > 1)
-    .map(([lineNumber, assetCount]) => ({
-      id: 'N/A',
-      lineNumber,
-      assetCount,
-    }));
-  const hasIssues = affectedRecords.length > 0;
+  const duplicates = [...groups.values()].filter((group) => group.ids.length > 1);
+  const affectedRecords: AffectedRecord[] = duplicates.flatMap((group) =>
+    group.ids.map((id) => ({ id, lineNumber: group.lineNumber, assetCount: group.ids.length }))
+  );
+  const hasIssues = duplicates.length > 0;
   return {
     check: 'duplicate_line_numbers',
     status: hasIssues ? 'fail' : 'pass',
     message: hasIssues
-      ? `Found ${affectedRecords.length} duplicate line number(s) on assets`
+      ? `Found ${duplicates.length} duplicate line number(s) on assets`
       : 'No duplicate line numbers found on assets',
     affectedRecords: hasIssues ? affectedRecords : undefined,
   };
@@ -219,7 +233,7 @@ async function checkAssetMissingLineNumber(bundle: CartAssetBundle, conn: OrgRea
   } catch (error) {
     return {
       check: 'asset_line_number_integrity',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check null line numbers on Asset: ${errorMessage(error)}`,
     };
   }
@@ -248,7 +262,7 @@ async function checkChildAssetParentFields(bundle: CartAssetBundle, conn: OrgRea
   } catch (error) {
     return {
       check: 'child_asset_parent_integrity',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check child asset parent integrity: ${errorMessage(error)}`,
     };
   }

@@ -17,7 +17,16 @@
 import { Messages } from '@salesforce/core';
 import type { OrgReader } from '../org-reader.js';
 import { AffectedRecord, Finding } from '../../../types/diagnostic-results.js';
-import { escapeSoqlString, executeQuery, forEachQueryRecord, normalizeLineNumber } from '../salesforce-query.js';
+import {
+  escapeSoqlString,
+  executeLookup,
+  executeQuery,
+  forEachQueryRecord,
+  isTrue,
+  normalizeLineNumber,
+  soqlInList,
+  toChunks,
+} from '../salesforce-query.js';
 
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
 const sharedMessages = Messages.loadMessages('@salesforce/plugin-troubleshoot', 'shared');
@@ -112,7 +121,7 @@ export async function fetchCartAccountId(
   cartType: CartContext['cartType'],
   conn: OrgReader
 ): Promise<string | undefined> {
-  const records = await executeQuery<{ AccountId?: string | null }>(
+  const records = await executeLookup<{ AccountId?: string | null }>(
     conn,
     `SELECT AccountId FROM ${cartType} WHERE Id='${escapeSoqlString(cartId)}'`
   );
@@ -202,7 +211,7 @@ export async function checkLineItemAttributeCounts(
     const message = error instanceof Error ? error.message : String(error);
     return {
       check,
-      status: 'fail',
+      status: 'error',
       message: `Failed to count ${context.lineItemObject} attributes: ${message}`,
     };
   }
@@ -553,7 +562,7 @@ export async function checkChildParentItem(parentId: string, context: CartContex
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { check, status: 'fail', message: `Failed to check child parent items: ${message}` };
+    return { check, status: 'error', message: `Failed to check child parent items: ${message}` };
   }
 }
 
@@ -605,7 +614,7 @@ export async function checkActivePriceList(parentId: string, cartType: CartType,
         message: `${cartType} has no ${PRICE_LIST_FIELD}; skipped active price list check`,
       };
     }
-    const parents = await executeQuery<PriceListLink>(
+    const parents = await executeLookup<PriceListLink>(
       conn,
       `SELECT ${PRICE_LIST_FIELD} FROM ${cartType} WHERE Id='${escapeSoqlString(parentId)}'`
     );
@@ -627,7 +636,7 @@ export async function checkActivePriceList(parentId: string, cartType: CartType,
         message: `${PRICE_LIST_OBJECT} has no ${PRICE_LIST_ACTIVE}; skipped active price list check`,
       };
     }
-    const priceLists = await executeQuery<PriceListRecord>(
+    const priceLists = await executeLookup<PriceListRecord>(
       conn,
       `SELECT Id, Name, ${PRICE_LIST_ACTIVE} FROM ${PRICE_LIST_OBJECT} WHERE Id='${escapeSoqlString(priceListId)}'`
     );
@@ -641,7 +650,7 @@ export async function checkActivePriceList(parentId: string, cartType: CartType,
       };
     }
     const name = priceList.Name ?? priceList.Id;
-    const active = priceList.vlocity_cmt__IsActive__c === true || priceList.vlocity_cmt__IsActive__c === 'true';
+    const active = isTrue(priceList.vlocity_cmt__IsActive__c);
     return active
       ? { check, status: 'pass', message: `${cartType} price list ${name} is active` }
       : {
@@ -652,7 +661,7 @@ export async function checkActivePriceList(parentId: string, cartType: CartType,
         };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    return { check, status: 'fail', message: `Failed to check the ${cartType} price list: ${message}` };
+    return { check, status: 'error', message: `Failed to check the ${cartType} price list: ${message}` };
   }
 }
 
@@ -708,7 +717,42 @@ export async function checkActivePricebookEntries(
       message: 'No product line items found for the active PricebookEntry check',
     };
   }
-  const parentRecord = await fetchParentRecord(parentId, cartType, conn);
+  const counts = new Map<string, number>();
+  let parentRecord: Awaited<ReturnType<typeof fetchParentRecord>>;
+  try {
+    parentRecord = await fetchParentRecord(parentId, cartType, conn);
+    if (parentRecord?.Pricebook2Id) {
+      const escapedPricebook2Id = escapeSoqlString(parentRecord.Pricebook2Id);
+      const currencyClause =
+        parentRecord.CurrencyIsoCode && parentRecord.hasCurrencyIsoCodeField
+          ? ` AND CurrencyIsoCode='${escapeSoqlString(parentRecord.CurrencyIsoCode)}'`
+          : '';
+      for (const chunk of toChunks(productIds)) {
+        // Each chunk is its own query so a cart with many products stays inside the SOQL length limit.
+        // eslint-disable-next-line no-await-in-loop
+        await forEachQueryRecord<ActivePbe>(
+          conn,
+          `SELECT Product2Id
+     FROM PricebookEntry
+     WHERE Product2Id IN (${soqlInList(chunk)})
+       AND Pricebook2Id='${escapedPricebook2Id}'
+       AND IsActive=true${currencyClause}`,
+          (row) => {
+            const productId = row.Product2Id ?? 'N/A';
+            counts.set(productId, (counts.get(productId) ?? 0) + 1);
+          }
+        );
+      }
+    }
+  } catch (error) {
+    return {
+      check,
+      status: 'error',
+      message: `Failed to check active PricebookEntry records: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    };
+  }
   if (!parentRecord?.Pricebook2Id) {
     return {
       check,
@@ -716,26 +760,6 @@ export async function checkActivePricebookEntries(
       message: `${cartType} has no Pricebook2Id; skipped active PricebookEntry check`,
     };
   }
-
-  const formattedIds = productIds.map((id) => `'${escapeSoqlString(id)}'`).join(',');
-  const escapedPricebook2Id = escapeSoqlString(parentRecord.Pricebook2Id);
-  const currencyClause =
-    parentRecord.CurrencyIsoCode && parentRecord.hasCurrencyIsoCodeField
-      ? ` AND CurrencyIsoCode='${escapeSoqlString(parentRecord.CurrencyIsoCode)}'`
-      : '';
-  const counts = new Map<string, number>();
-  await forEachQueryRecord<ActivePbe>(
-    conn,
-    `SELECT Product2Id
-     FROM PricebookEntry
-     WHERE Product2Id IN (${formattedIds})
-       AND Pricebook2Id='${escapedPricebook2Id}'
-       AND IsActive=true${currencyClause}`,
-    (row) => {
-      const productId = row.Product2Id ?? 'N/A';
-      counts.set(productId, (counts.get(productId) ?? 0) + 1);
-    }
-  );
 
   const affectedRecords = pricebookEntryIssues(items, counts);
   const hasIssues = affectedRecords.length > 0;
@@ -767,7 +791,7 @@ async function fetchParentRecord(
   const describeResult = await conn.describe(cartType);
   const hasCurrencyIsoCodeField = describeResult.fields.some((field) => field.name === 'CurrencyIsoCode');
   const selectFields = hasCurrencyIsoCodeField ? 'Id, Pricebook2Id, CurrencyIsoCode' : 'Id, Pricebook2Id';
-  const records = await executeQuery<ParentRecord>(
+  const records = await executeLookup<ParentRecord>(
     conn,
     `SELECT ${selectFields} FROM ${cartType} WHERE Id='${escapedParentId}'`
   );

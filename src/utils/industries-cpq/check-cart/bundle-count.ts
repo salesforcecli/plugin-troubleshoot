@@ -178,7 +178,7 @@ function countFinding(check: string, objectLabel: string, members: BundleMember[
 /** Build a fail finding when a bundle count query throws. */
 function failedCount(check: string, objectLabel: string, error: unknown): Finding {
   const message = error instanceof Error ? error.message : String(error);
-  return { check, status: 'fail', message: `Failed to count ${objectLabel} bundle attributes: ${message}` };
+  return { check, status: 'error', message: `Failed to count ${objectLabel} bundle attributes: ${message}` };
 }
 
 /** Detect whether the object has AttributeSelectedValues__c and JSONAttribute__c. */

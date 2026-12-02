@@ -43,6 +43,7 @@ import {
   resultFrom,
 } from '../../../utils/industries-cpq/display-diagnostic.js';
 import { createFailIdLog, FailIdLog } from '../../../utils/industries-cpq/fail-id-log.js';
+import { setExitCode } from '../../../utils/industries-cpq/exit-code.js';
 import {
   cpqNamespaceFlag,
   DEFAULT_CPQ_NAMESPACE,
@@ -207,6 +208,7 @@ export default class IndustriesCpqCheckCatalog extends SfCommand<DiagnosticResul
         ...objectClassChecks,
       ].flatMap((check) => check.items.map((item) => item.finding));
       const result = resultFrom(findings, messages.getMessage('scope'));
+      setExitCode(result.status);
       if (show) {
         displayCatalogSummary(printer, result);
       }

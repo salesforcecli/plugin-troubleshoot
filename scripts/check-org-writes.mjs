@@ -26,6 +26,10 @@ const WRITE_METHODS = new Set([
   'post',
   'put',
   'request',
+  'requestDelete',
+  'requestPatch',
+  'requestPost',
+  'requestPut',
   'sobject',
   'undelete',
   'update',
@@ -160,6 +164,8 @@ function reachesOrg(names) {
 function isOrgWrite(expression) {
   const called = callee(expression);
   if (!called) return false;
+  // Raw HTTP helpers can carry any verb, whatever the receiver is called, so they are rejected by name.
+  if (/^request/.test(called.name)) return true;
   const names = accessNames(called.receiver);
   const directNamespace =
     names.length === 1 &&
@@ -169,6 +175,26 @@ function isOrgWrite(expression) {
   if (directNamespace || WRITE_METHODS.has(called.name) || called.name === 'delete') return true;
   const allowed = READ_METHODS.get(names[0]);
   return allowed !== undefined && !allowed.has(called.name);
+}
+
+/** Files allowed to touch the raw `Connection` class. Everything else gets an `OrgReader`. */
+const CONNECTION_FILES = new Set(['org-reader.ts', 'cpq-namespace.ts']);
+
+/**
+ * True when the node builds a raw connection with `new Connection(...)` or `Connection.create(...)`.
+ * @param {import('typescript').Node} node Any node.
+ * @returns {boolean}
+ */
+function createsConnection(node) {
+  if (ts.isNewExpression(node)) return ts.isIdentifier(node.expression) && node.expression.text === 'Connection';
+  if (!ts.isCallExpression(node)) return false;
+  const called = callee(node.expression);
+  return (
+    called !== undefined &&
+    called.name === 'create' &&
+    ts.isIdentifier(called.receiver) &&
+    called.receiver.text === 'Connection'
+  );
 }
 
 /**
@@ -181,6 +207,14 @@ export function orgWriteIssues(filePath, text) {
   const source = ts.createSourceFile(filePath, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
   const issues = [];
   const visit = (node) => {
+    if (createsConnection(node) && !CONNECTION_FILES.has(path.basename(filePath))) {
+      const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+      issues.push(
+        `${path.relative(process.cwd(), filePath)}:${
+          line + 1
+        }: raw Connection created outside org-reader or cpq-namespace`
+      );
+    }
     if (ts.isCallExpression(node) && isOrgWrite(node.expression)) {
       const { line } = source.getLineAndCharacterOfPosition(node.expression.getStart(source));
       issues.push(

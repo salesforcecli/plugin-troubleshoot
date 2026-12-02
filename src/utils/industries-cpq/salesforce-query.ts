@@ -15,13 +15,14 @@
  */
 
 import { Messages } from '@salesforce/core';
-import { applyCpqNamespace, CPQ_NAMESPACE, DEFAULT_CPQ_NAMESPACE } from './cpq-namespace.js';
+import { applyCpqNamespace, CPQ_NAMESPACE, DEFAULT_CPQ_NAMESPACE, remapRecordKeys } from './cpq-namespace.js';
 import type { OrgReader } from './org-reader.js';
 
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
 const sharedMessages = Messages.loadMessages('@salesforce/plugin-troubleshoot', 'shared');
 
-const BULK_POLL_INTERVAL_MS = 5000;
+const BULK_POLL_INTERVAL_MS = 1000;
+const LOOKUP_MAX_RECORDS = 2000;
 const BULK_POLL_TIMEOUT_MS = 60 * 60 * 1000;
 const BULK_ATTEMPTS = 3;
 const NAMESPACE_SEPARATOR = '__';
@@ -34,10 +35,10 @@ type BulkRecordStream = {
 
 /**
  * Run a SOQL query with Bulk API 2.0 and return every record.
- * Bulk Query does not allow LIMIT, OFFSET, GROUP BY, or aggregate functions.
+ * Bulk Query does not allow OFFSET, GROUP BY, TYPEOF, aggregate functions, or parent-to-child subqueries.
  *
  * @param connection Read-only org connection used for the bulk query
- * @param soql SOQL statement. A trailing LIMIT is removed before the query is sent
+ * @param soql SOQL statement. Clauses Bulk API 2.0 does not run are rejected
  *
  */
 export async function executeQuery<T extends Record<string, unknown> = Record<string, unknown>>(
@@ -52,11 +53,45 @@ export async function executeQuery<T extends Record<string, unknown> = Record<st
 }
 
 /**
+ * Run a SOQL query for a few records, such as one row read by Id, over the REST query endpoint. It
+ * costs one request. A Bulk API 2.0 job needs create, poll, and download calls, so use this only
+ * when the result is known to be small. It reads at most 2,000 records.
+ *
+ * @param connection Read-only org connection used for the query
+ * @param soql SOQL statement written with canonical vlocity_cmt names
+ *
+ */
+export async function executeLookup<T extends Record<string, unknown> = Record<string, unknown>>(
+  connection: OrgReader,
+  soql: string
+): Promise<T[]> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= BULK_ATTEMPTS; attempt += 1) {
+    try {
+      // The reader maps the namespace in the statement and in the result keys.
+      // eslint-disable-next-line no-await-in-loop
+      const result = await connection.query<T>(soql, { autoFetch: true, maxFetch: LOOKUP_MAX_RECORDS });
+      return result.records.map((record) => {
+        const fields: Record<string, unknown> = { ...record };
+        delete fields.attributes;
+        return fields as T;
+      });
+    } catch (error) {
+      lastError = error;
+      if (attempt === BULK_ATTEMPTS || !transientBulkError(error)) throw error;
+      // eslint-disable-next-line no-await-in-loop
+      await delay(attempt * 1000);
+    }
+  }
+  throw lastError;
+}
+
+/**
  * Stream a Bulk API 2.0 query. Use this when the result can be millions of rows
  * and only a summary or a filtered subset needs to be kept.
  *
  * @param connection Read-only org connection used for the bulk query
- * @param soql SOQL statement. A trailing LIMIT is removed before the query is sent
+ * @param soql SOQL statement. Clauses Bulk API 2.0 does not run are rejected
  * @param visit Called once per record after namespace rewrite and blank-to-null normalization
  *
  */
@@ -154,6 +189,50 @@ export function escapeSoqlString(value: string): string {
 }
 
 /**
+ * Quote values for a SOQL IN list.
+ *
+ * @param values Raw ids or text, each escaped and single-quoted
+ *
+ */
+export function soqlInList(values: string[]): string {
+  return values.map((value) => `'${escapeSoqlString(value)}'`).join(',');
+}
+
+/**
+ * Split values into slices small enough for one SOQL statement. Ids are about 21 characters each, so
+ * the default keeps an IN list far below the 100,000 character limit.
+ *
+ * @param values Values to split
+ * @param size Largest slice length
+ *
+ */
+export function toChunks<T>(values: T[], size = 100): T[][] {
+  const chunks: T[][] = [];
+  for (let index = 0; index < values.length; index += size) chunks.push(values.slice(index, index + size));
+  return chunks;
+}
+
+/**
+ * True for a boolean true or the string "true". Bulk API 2.0 returns CSV, so checkbox fields arrive as strings.
+ *
+ * @param value Checkbox field value, which may be a boolean or the text "true"/"false"
+ *
+ */
+export function isTrue(value: unknown): boolean {
+  return value === true || (typeof value === 'string' && value.trim().toLowerCase() === 'true');
+}
+
+/**
+ * True for a boolean false or the string "false".
+ *
+ * @param value Checkbox field value, which may be a boolean or the text "true"/"false"
+ *
+ */
+export function isFalse(value: unknown): boolean {
+  return value === false || (typeof value === 'string' && value.trim().toLowerCase() === 'false');
+}
+
+/**
  * Normalize line number values (trim and handle nulls).
  *
  * @param value Line number field, which may be a string, number, boolean, null, or missing
@@ -190,13 +269,18 @@ function cpqNamespace(connection: OrgReader): string {
 }
 
 /**
- * Drop a trailing LIMIT so the statement is legal for Bulk Query.
+ * Reject the clauses Bulk API 2.0 does not run, so a query that cannot work fails loudly instead of
+ * changing meaning. LIMIT is allowed.
  *
- * @param soql SOQL statement that may end with LIMIT
+ * @param soql SOQL statement about to be sent as a bulk query
  *
  */
 function toBulkSoql(soql: string): string {
-  return soql.replace(/\s+LIMIT\s+\d+\s*$/i, '').trim();
+  const unsupported = /\b(OFFSET|GROUP\s+BY|TYPEOF)\b/i.exec(soql);
+  if (unsupported) {
+    throw sharedMessages.createError('error.BulkClauseUnsupported', [unsupported[1].toUpperCase()]);
+  }
+  return soql.trim();
 }
 
 /**
@@ -211,7 +295,7 @@ function normalizeBulkRecord(record: Record<string, unknown>, namespace: string)
   const canonical =
     namespace === DEFAULT_CPQ_NAMESPACE
       ? record
-      : (remapKeys(
+      : (remapRecordKeys(
           record,
           `${namespace}${NAMESPACE_SEPARATOR}`,
           `${DEFAULT_CPQ_NAMESPACE}${NAMESPACE_SEPARATOR}`
@@ -234,24 +318,6 @@ function blankToNull(value: unknown): unknown {
     normalized[key] = blankToNull(child);
   }
   return normalized;
-}
-
-/**
- * Replace a namespace prefix on every object key, walking nested values.
- *
- * @param value Record, array, or scalar whose object keys may start with fromPrefix
- * @param fromPrefix Namespace prefix currently on the keys, including the trailing __
- * @param toPrefix Namespace prefix written in its place, including the trailing __
- *
- */
-function remapKeys(value: unknown, fromPrefix: string, toPrefix: string): unknown {
-  if (Array.isArray(value)) return value.map((item) => remapKeys(item, fromPrefix, toPrefix));
-  if (!isPlainRecord(value)) return value;
-  const remapped: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(value)) {
-    remapped[key.replaceAll(fromPrefix, toPrefix)] = remapKeys(child, fromPrefix, toPrefix);
-  }
-  return remapped;
 }
 
 /**

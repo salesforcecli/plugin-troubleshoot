@@ -15,55 +15,51 @@
  */
 
 import { expect } from 'chai';
+import {
+  PL,
+  PROD1,
+  PROD2,
+  CFG1,
+  CFG2,
+  ELIG2,
+  ATTR1,
+  REL1,
+  REL2,
+  FILTER1,
+  FILTER2,
+  PROMO2,
+  CONTEXT2,
+  PLE1,
+  PLE1_ABSENT,
+  PCP_EXCLUDED,
+  PCP2,
+  NOW,
+  F,
+  splitJson,
+  Rows,
+  fixtureQuery,
+  cartQuery,
+  staleQuery,
+  productQuery,
+  cacheRow,
+  selectList,
+} from '../../../helpers/compiled-data-fixture.js';
 import { withCpqSetup } from '../../../helpers/mock-org.js';
 import {
+  combineCompiledReports,
   CompiledCount,
   CompiledDataReport,
+  hasToken,
   layoutCompiledJobs,
   QueryLogEntry,
   SoqlRunner,
   validateCompiledData,
 } from '../../../../src/utils/industries-cpq/check-compiled-data/compiled-data-validation.js';
 
-const PL = 'a3H000000000001AAA';
-const PROD1 = '01t000000000001AAA';
-const PROD2 = '01t000000000002AAA';
-const CFG1 = 'a1R000000000001AAA';
-const CFG2 = 'a1R000000000002AAA';
-const ELIG1 = 'a1R000000000003AAA';
-const ELIG2 = 'a1R000000000004AAA';
-const AVAIL1 = 'a1R000000000005AAA';
-const ATTR1 = 'a1R000000000006AAA';
-const REL1 = 'a1X000000000001AAA';
-const REL2 = 'a1X000000000002AAA';
-const FILTER1 = 'a1F000000000001AAA';
-const FILTER2 = 'a1F000000000002AAA';
-const PROMO1 = 'a0p000000000001AAA';
-const PROMO2 = 'a0p000000000002AAA';
-const DISC1 = 'a0p000000000003AAA';
-const DISC_OFF = 'a0p000000000004AAA';
-const CONTEXT1 = 'a1R000000000007AAA';
-const CONTEXT2 = 'a1R000000000008AAA';
-const PLE1 = 'a1c000000000001AAA';
-const PLE1_ABSENT = 'a1c000000000003AAA';
-const PLE2 = 'a1c000000000002AAA';
-const PCP_EXCLUDED = 'a1P000000000001AAA';
-const PCP_KEEP = 'a1P000000000002AAA';
-const PCP2 = 'a1P000000000003AAA';
-const NOW = new Date('2026-11-16T12:00:00.000Z');
-
-const F = (name: string): string => `vlocity_cmt__${name}`;
-
 function countNamed(report: CompiledDataReport, check: string): CompiledCount {
   const match = report.counts.find((item) => item.check === check);
   expect(match, check).to.not.equal(undefined);
   return match as CompiledCount;
-}
-
-function splitJson(value: unknown): [string, string] {
-  const body = JSON.stringify(value);
-  const midpoint = Math.floor(body.length / 2);
-  return [body.slice(0, midpoint), body.slice(midpoint)];
 }
 
 describe('validateCompiledData', () => {
@@ -287,6 +283,27 @@ describe('validateCompiledData', () => {
     expect(report.status).to.equal('fail');
     expect(report.unreadableCacheKeys).to.deep.equal([CFG1]);
     expect(report.selectedSnapshotIds).to.deep.equal(['7']);
+    // The rule payload is read by an org-wide job, so it is recorded as org-scoped.
+    expect(report.orgScope?.unreadableCacheKeys).to.deep.equal([CFG1]);
+    expect(report.orgScope?.selectedSnapshotIds).to.deep.equal(['7']);
+  });
+
+  it('does not fall back to defaults when the custom setting fails for another reason', async () => {
+    for (const message of ['INVALID_SESSION_ID: Session expired or invalid', 'connect ETIMEDOUT 192.0.2.1:443']) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await validateCompiledData(
+          async (soql) => {
+            if (soql.includes('CpqConfigurationSetup__c')) throw new Error(message);
+            return [];
+          },
+          { priceListId: PL, now: NOW }
+        );
+        expect.fail(`expected ${message} to propagate`);
+      } catch (error) {
+        expect((error as Error).message).to.equal(message);
+      }
+    }
   });
 
   it('rejects a price list that is not in the org', async () => {
@@ -299,10 +316,11 @@ describe('validateCompiledData', () => {
     }
   });
 
-  it('leaves order-only and versioning off when the custom setting cannot be read', async () => {
+  it('leaves order-only and versioning off when the custom setting does not exist', async () => {
     const report = await validateCompiledData(
       async (soql) => {
-        if (soql.includes('CpqConfigurationSetup__c')) throw new Error('not available');
+        if (soql.includes('CpqConfigurationSetup__c'))
+          throw new Error("INVALID_TYPE: sObject type 'vlocity_cmt__CpqConfigurationSetup__c' is not supported.");
         if (soql.includes('FROM vlocity_cmt__PriceList__c')) return [{ Id: PL }];
         return [];
       },
@@ -355,287 +373,85 @@ describe('validateCompiledData', () => {
   });
 });
 
-type Rows = Array<Record<string, unknown>>;
+describe('combineCompiledReports', () => {
+  const base = (overrides: Partial<CompiledDataReport>): CompiledDataReport => ({
+    status: 'pass',
+    summary: '',
+    priceListId: PL,
+    orderOnly: false,
+    versioning: false,
+    includeNonOrderableInPcp: true,
+    enhancedCaching: false,
+    compileFamily: 'cart',
+    featureMode: 'custom-setting',
+    snapshots: [],
+    selectedSnapshotIds: [],
+    largestSnapshotId: '7',
+    largestSnapshotStatus: 'Active',
+    counts: [],
+    unreadableCacheKeys: [],
+    staleCacheKeys: [],
+    ...overrides,
+  });
 
-function fixtureQuery(soqls: string[], currentStart: string, currentEnd: string): SoqlRunner {
-  return async (soql) => {
-    soqls.push(soql);
-    const rows = orgRows(soql) ?? payloadRows(soql, currentStart, currentEnd) ?? catalogRows(soql);
-    if (rows) return rows;
-    throw new Error(`Unexpected SOQL: ${soql}`);
-  };
-}
-
-function orgRows(soql: string): Rows | undefined {
-  if (soql.includes('CpqConfigurationSetup__c')) {
-    return [
-      { Name: 'CPQNext', [F('SetupValue__c')]: 'false' },
-      { Name: 'Versioning', [F('SetupValue__c')]: 'false' },
-    ];
-  }
-  if (soql.includes('FROM vlocity_cmt__PriceList__c')) return [{ Id: PL }];
-  if (soql.includes('FROM vlocity_cmt__ConfigurationSnapshot__c')) {
-    return [
-      {
-        Id: 'a1S000000000001AAA',
-        Name: 'Current',
-        [F('ConfigurationSnapshotId__c')]: '7',
-        [F('Status__c')]: 'Active',
-        [F('EffectiveEndDate__c')]: null,
+  it('keeps the first price list unreadable keys, stale keys, and snapshots off later price lists', () => {
+    const first = base({
+      priceListId: 'PL-A',
+      status: 'fail',
+      unreadableCacheKeys: ['ORG-KEY', 'PL-A/product-123'],
+      staleCacheKeys: ['ORG-STALE', 'PL-A/stale'],
+      selectedSnapshotIds: ['6', '7'],
+      orgScope: {
+        unreadableCacheKeys: ['ORG-KEY'],
+        staleCacheKeys: ['ORG-STALE'],
+        selectedSnapshotIds: ['6'],
       },
-      {
-        Id: 'a1S000000000002AAA',
-        Name: 'Previous',
-        [F('ConfigurationSnapshotId__c')]: 3,
-        [F('Status__c')]: 'Processing',
-      },
-    ];
-  }
-  if (soql.includes('CachedAPIResponse__c') && !soql.includes('ApiResponse__c')) return indexRows();
-  if (soql.includes(`${F('IsActive__c')} = false`) && soql.includes('FROM vlocity_cmt__Rule__c')) return [];
-  if (soql.includes('FROM vlocity_cmt__Rule__c') && soql.includes('Attributes Configuration')) {
-    return [
-      { Id: CFG1, [F('Type__c')]: 'Configuration' },
-      { Id: CFG2, [F('Type__c')]: 'Configuration' },
-      { Id: ELIG1, [F('Type__c')]: 'Eligibility' },
-      { Id: ELIG2, [F('Type__c')]: 'Eligibility' },
-      { Id: AVAIL1, [F('Type__c')]: 'Availability' },
-      { Id: ATTR1, [F('Type__c')]: 'Attributes Configuration' },
-    ];
-  }
-  if (soql.includes('FROM vlocity_cmt__RuleFilter__c')) return [{ Id: FILTER1 }, { Id: FILTER2 }];
-  if (soql.includes(F('RelatedProductGroupKey__c'))) {
-    return [
-      {
-        [F('ProductRelationshipId__r')]: {
-          [F('ProductGroupKey__c')]: 'GGK-LEFT',
-          [F('RelatedProductGroupKey__c')]: 'GGK-RIGHT',
-        },
-      },
-    ];
-  }
-  if (soql.includes('Attributes Configuration') && soql.includes(F('ProductConfigurationProcedureId__c'))) {
-    return [{ [F('ProductConfigurationProcedureId__c')]: PCP_EXCLUDED }];
-  }
-  if (soql.includes('FROM vlocity_cmt__RuleAction__c') && soql.includes(F('ProductRelationshipId__c'))) {
-    return [{ [F('ProductRelationshipId__c')]: REL1 }, { [F('ProductRelationshipId__c')]: REL2 }];
-  }
-  if (soql.includes('FROM vlocity_cmt__CustomObjectMap__c')) return [];
-  if (soql.includes('FROM vlocity_cmt__TimePlan__c') || soql.includes('FROM vlocity_cmt__TimePolicy__c')) return [];
-  if (soql.includes("DeveloperName = 'Discount'")) {
-    return [
-      { Id: DISC1, [F('IsActive__c')]: true, RecordType: { DeveloperName: 'Discount' } },
-      { Id: DISC_OFF, [F('IsActive__c')]: false, RecordType: { DeveloperName: 'Discount' } },
-    ];
-  }
-  return undefined;
-}
+    });
+    const second = base({ priceListId: 'PL-B', selectedSnapshotIds: ['7'] });
 
-function payloadRows(soql: string, currentStart: string, currentEnd: string): Rows | undefined {
-  if (!soql.includes('ApiResponse__c')) return undefined;
-  if (soql.includes('GGK1PCP')) {
-    return [payloadRow('GGK1PCP', 7, 0, { [PCP_KEEP]: { filterId: 'filter-keep', compiledFilter: {} } })];
-  }
-  if (soql.includes('ProductGroupKeysToRuleIdsMap') && !soql.includes('EligibilityRules')) {
-    return [payloadRow('ProductGroupKeysToRuleIdsMap', 7, 0, { 'GGK-LEFT': [CFG1] })];
-  }
-  if (soql.includes('EligibilityRules')) {
-    return [
-      payloadRow('EligibilityRules', 7, 0, { [ELIG1]: {} }),
-      payloadRow('EligibilityRules', 3, 0, { [ELIG1]: {}, [ELIG2]: {} }),
-      payloadRow('AvailabilityRules', 7, 0, { [AVAIL1]: {} }),
-      payloadRow('OrderAttributesConfiguration', 7, 0, {}),
-      payloadRow('ProductGroupKeysToRuleIdsMap', 7, 0, { 'GGK-LEFT': [CFG1] }),
-    ];
-  }
-  if (soql.includes(CFG1)) {
-    return [
-      payloadRow('CFG1-end', 7, 1, currentEnd, CFG1),
-      payloadRow('CFG1-start', 7, 0, currentStart, CFG1),
-      payloadRow('CFG1-old', 3, 0, { ruleActions: [{ productRelationshipId: REL1 }], ruleFilterIds: [FILTER1] }, CFG1),
-    ];
-  }
-  if (soql.includes('compiledPricingData')) {
-    return [payloadRow(`${PROD1};;;${PL}`, 7, 0, { MONTHLY: { charges: [{ id: PLE1 }] } })];
-  }
-  if (soql.includes('compiledContextRule')) return [];
-  return undefined;
-}
+    const combined = combineCompiledReports(first, second);
 
-function catalogRows(soql: string): Rows | undefined {
-  if (soql.includes('FROM vlocity_cmt__PriceListEntry__c')) {
-    return [pleRow(PLE1, PROD1, 'GGK1'), pleRow(PLE1_ABSENT, PROD1, 'GGK1'), pleRow(PLE2, PROD2, 'GGK2')];
-  }
-  if (soql.includes('FROM vlocity_cmt__Promotion__c')) return [promoRow(PROMO1), promoRow(PROMO2)];
-  if (soql.includes('FROM vlocity_cmt__PromotionItem__c')) return [];
-  if (soql.includes('FROM vlocity_cmt__ProductChildItem__c')) return [];
-  if (soql.includes('FROM vlocity_cmt__OverrideDefinition__c')) return [];
-  if (soql.includes('FROM vlocity_cmt__AttributeAssignment__c')) return [];
-  if (soql.includes('FROM PricebookEntry')) return [];
-  if (soql.includes('FROM vlocity_cmt__ObjectClass__c')) return [{ Id: 'a1O000000000001AAA' }];
-  if (soql.includes('FROM vlocity_cmt__RuleAssignment__c')) {
-    return [{ [F('RuleId__c')]: CONTEXT1 }, { [F('RuleId__c')]: CONTEXT2 }];
-  }
-  if (soql.includes('FROM vlocity_cmt__Rule__c') && soql.includes('Id IN')) return [{ Id: CONTEXT1 }, { Id: CONTEXT2 }];
-  if (soql.includes('FROM vlocity_cmt__ProductConfigurationProcedure__c')) {
-    return [
-      { Id: PCP_EXCLUDED, [F('ProductGroupKey__c')]: 'GGK1', [F('EntityFilterId__c')]: 'filter-owned' },
-      { Id: PCP_KEEP, [F('ProductGroupKey__c')]: 'GGK1', [F('EntityFilterId__c')]: 'filter-keep' },
-      { Id: PCP2, [F('ProductGroupKey__c')]: 'GGK2', [F('EntityFilterId__c')]: 'filter-missing' },
-    ];
-  }
-  return undefined;
-}
+    expect(combined.priceListId).to.equal('PL-B');
+    expect(combined.unreadableCacheKeys).to.deep.equal(['ORG-KEY']);
+    expect(combined.staleCacheKeys).to.deep.equal(['ORG-STALE']);
+    expect(combined.selectedSnapshotIds).to.deep.equal(['7', '6']);
+    expect(combined.orgScope).to.equal(undefined);
+  });
 
-function indexRows(): Rows {
-  return [
-    cacheRow('compiledOfferHierarchy', 'GGK1', 7),
-    cacheRow('compiledPricingData', `${PROD1};;;${PL}`, 7),
-    cacheRow('compiledPromotionData', PROMO1, 7),
-    cacheRow('compiledPromotionData', DISC1, 0),
-    cacheRow('compiledPromotionData', 'discountFieldMetaData', 7),
-    cacheRow('compiledAdvancedRule', CFG1, 7),
-    cacheRow('compiledAdvancedRule', 'GGK1PCP', 7),
-    cacheRow('compiledAdvancedRule', 'EligibilityRules', 7),
-    cacheRow('compiledAdvancedRule', 'AvailabilityRules', 7),
-    cacheRow('compiledAdvancedRule', 'OrderAttributesConfiguration', 7),
-    cacheRow('compiledAdvancedRule', 'ProductGroupKeysToRuleIdsMap', 7),
-    cacheRow('compiledContextRule', CONTEXT1, 7),
-  ];
-}
+  it('passes a later price list when only the first price list has an unreadable payload', () => {
+    const first = base({
+      status: 'fail',
+      unreadableCacheKeys: ['PL-A/product-123'],
+      orgScope: { unreadableCacheKeys: [], staleCacheKeys: [], selectedSnapshotIds: [] },
+    });
 
-function cartQuery(): SoqlRunner {
-  return async (soql) => {
-    if (soql.includes('FROM vlocity_cmt__PriceList__c')) return [{ Id: PL }];
-    if (soql.includes('FROM vlocity_cmt__ConfigurationSnapshot__c')) {
-      return [
-        {
-          Id: 'a1S000000000012AAA',
-          Name: 'Cart',
-          [F('ConfigurationSnapshotId__c')]: 12,
-          [F('Status__c')]: 'Active',
-        },
-      ];
-    }
-    if (soql.includes('CachedAPIResponse__c') && !soql.includes('ApiResponse__c')) {
-      return [cacheRow('cartCompiledOfferHierarchy', 'GGK1', 12)];
-    }
-    if (soql.includes('FROM vlocity_cmt__PriceListEntry__c')) return [pleRow(PLE1, PROD1, 'GGK1', false)];
-    if (soql.includes('FROM vlocity_cmt__ObjectClass__c')) return [{ Id: 'a1O000000000001AAA' }];
-    if (soql.includes('FROM vlocity_cmt__RuleAssignment__c')) return [{ [F('RuleId__c')]: CONTEXT2 }];
-    if (soql.includes('FROM vlocity_cmt__Rule__c') && soql.includes('Id IN')) return [{ Id: CONTEXT2 }];
-    return [];
-  };
-}
+    expect(combineCompiledReports(first, base({ priceListId: 'PL-B' })).status).to.equal('pass');
+  });
 
-function staleQuery(): SoqlRunner {
-  return async (soql) => {
-    if (soql.includes('FROM vlocity_cmt__PriceList__c')) return [{ Id: PL }];
-    if (soql.includes('FROM vlocity_cmt__ConfigurationSnapshot__c')) {
-      return [
-        {
-          Id: 'a1S000000000007AAA',
-          [F('ConfigurationSnapshotId__c')]: 7,
-          [F('Status__c')]: 'Active',
-        },
-        {
-          Id: 'a1S000000000003AAA',
-          [F('ConfigurationSnapshotId__c')]: 3,
-          [F('Status__c')]: 'Active',
-        },
-      ];
-    }
-    if (soql.includes('CachedAPIResponse__c') && !soql.includes('ApiResponse__c')) {
-      return [
-        cacheRow('cartCompiledOfferHierarchy', 'fieldMetaData', 7),
-        cacheRow('cartCompiledOfferHierarchy', 'GGK1', 3),
-      ];
-    }
-    if (soql.includes('FROM vlocity_cmt__PriceListEntry__c')) return [pleRow(PLE1, PROD1, 'GGK1', false)];
-    return [];
-  };
-}
+  it('still fails a later price list for an unreadable org-wide payload', () => {
+    const first = base({
+      status: 'fail',
+      unreadableCacheKeys: ['ORG-KEY'],
+      orgScope: { unreadableCacheKeys: ['ORG-KEY'], staleCacheKeys: [], selectedSnapshotIds: [] },
+    });
 
-function productQuery(options: { productActive?: boolean; lifecycle?: string }): SoqlRunner {
-  return async (soql) => {
-    if (soql.includes('FROM vlocity_cmt__PriceList__c')) return [{ Id: PL }];
-    if (soql.includes('FROM vlocity_cmt__ConfigurationSnapshot__c')) {
-      return [
-        {
-          Id: 'a1S000000000007AAA',
-          [F('ConfigurationSnapshotId__c')]: 7,
-          [F('Status__c')]: 'Active',
-        },
-      ];
-    }
-    if (soql.includes('FROM vlocity_cmt__PriceListEntry__c')) {
-      return [pleRow(PLE1, PROD1, 'GGK1', true, options.productActive ?? true, true, options.lifecycle ?? 'Released')];
-    }
-    return [];
-  };
-}
+    const combined = combineCompiledReports(first, base({ priceListId: 'PL-B' }));
+    expect(combined.status).to.equal('fail');
+    expect(combined.unreadableCacheKeys).to.deep.equal(['ORG-KEY']);
+  });
+});
 
-function pleRow(
-  id: string,
-  productId: string,
-  groupKey: string,
-  active = true,
-  productActive = true,
-  orderable = true,
-  lifecycle = 'Released'
-): Record<string, unknown> {
-  return {
-    Id: id,
-    [F('ProductId__c')]: productId,
-    [F('PriceListId__c')]: PL,
-    [F('IsActive__c')]: active,
-    [F('PromotionId__c')]: null,
-    [F('ProductId__r')]: {
-      IsActive: productActive,
-      [F('IsOrderable__c')]: orderable,
-      [F('GlobalGroupKey__c')]: groupKey,
-      [F('LifecycleStatus__c')]: lifecycle,
-    },
-  };
-}
+describe('hasToken', () => {
+  it('matches a whole code or id and not one inside a longer code', () => {
+    const body = '{"attributes":[{"code":"SIZE_XL"},{"code":"SIZE-LARGE"}],"id":"a1R000000000001AAA"}';
+    expect(hasToken(body, 'SIZE')).to.equal(false);
+    expect(hasToken(body, 'SIZE_XL')).to.equal(true);
+    expect(hasToken(body, 'a1R000000000001AAA')).to.equal(true);
+    expect(hasToken(body, 'a1R000000000001')).to.equal(false);
+  });
 
-function promoRow(id: string): Record<string, unknown> {
-  return {
-    Id: id,
-    [F('IsActive__c')]: true,
-    [F('IsOrderable__c')]: true,
-    [F('Code__c')]: id,
-    [F('EffectiveStartDate__c')]: null,
-    [F('EffectiveEndDate__c')]: null,
-    RecordType: { DeveloperName: 'Promotion' },
-  };
-}
-
-function cacheRow(typeName: string, key: string, snapshotId: number): Record<string, unknown> {
-  return {
-    [F('Type__c')]: typeName,
-    [F('CacheKey__c')]: key,
-    [F('ConfigurationSnapshotId__c')]: snapshotId,
-    [F('OverflowSequence__c')]: 0,
-  };
-}
-
-function payloadRow(
-  key: string,
-  snapshotId: number,
-  overflow: number,
-  body: unknown,
-  cacheKey = key
-): Record<string, unknown> {
-  return {
-    [F('CacheKey__c')]: cacheKey,
-    [F('OverflowSequence__c')]: overflow,
-    [F('ConfigurationSnapshotId__c')]: snapshotId,
-    [F('ApiResponse__c')]: typeof body === 'string' ? body : JSON.stringify(body),
-  };
-}
-
-function selectList(soql: string): string {
-  const from = soql.indexOf(' FROM ');
-  return from === -1 ? soql : soql.slice(0, from);
-}
+  it('finds a whole match that comes after a partial one and rejects an empty token', () => {
+    expect(hasToken('{"a":"SIZE_XL","b":"SIZE"}', 'SIZE')).to.equal(true);
+    expect(hasToken('{"a":"SIZE"}', '')).to.equal(false);
+  });
+});

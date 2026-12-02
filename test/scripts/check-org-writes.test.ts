@@ -40,6 +40,8 @@ connection.metadata.deploy(buf);
 connection.apex.post('/upsert');
 connection.tooling.executeAnonymous('insert a;');
 getConnection().sobject('Account').update({});
+client.requestPost('/x', {});
+runner.requestDelete('/x');
 `;
 
 describe('org write scan', () => {
@@ -56,7 +58,16 @@ describe('org write scan', () => {
       'org write call (connection.tooling.executeAnonymous)',
       "org write call (getConnection().sobject('Account').update)",
       'org write call (getConnection().sobject)',
+      'org write call (client.requestPost)',
+      'org write call (runner.requestDelete)',
     ]);
+  });
+
+  it('flags a raw Connection outside the allowed files', () => {
+    const text = 'const a = new Connection({});\nconst b = await Connection.create({});\n';
+    expect(orgWriteIssues('other.ts', text)).to.have.length(2);
+    expect(orgWriteIssues('cpq-namespace.ts', text)).to.deep.equal([]);
+    expect(orgWriteIssues('org-reader.ts', text)).to.deep.equal([]);
   });
 
   it('finds no org writes under src', () => {

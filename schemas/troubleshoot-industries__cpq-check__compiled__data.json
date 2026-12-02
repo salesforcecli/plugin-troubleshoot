@@ -5,6 +5,11 @@
     "CheckCompiledDataResult": {
       "type": "object",
       "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["pass", "fail", "error"],
+          "description": "The worst report status: `error` if any price list could not be checked, else `fail`, else `pass`."
+        },
         "reports": {
           "type": "array",
           "items": {
@@ -12,12 +17,29 @@
           },
           "description": "One report per price list checked."
         },
+        "inactivePriceLists": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "name"],
+            "additionalProperties": false
+          },
+          "description": "Price lists that are not active. They are listed and not checked. Unset when there are none."
+        },
         "failIdsFile": {
           "type": "string",
           "description": "Path of the file listing every missing, excluded, stale, and unreadable id. Unset when the run found none."
         }
       },
-      "required": ["reports"],
+      "required": ["status", "reports"],
       "additionalProperties": false
     },
     "CompiledDataReport": {
@@ -25,10 +47,15 @@
       "properties": {
         "status": {
           "type": "string",
-          "enum": ["pass", "fail"]
+          "enum": ["pass", "fail", "error"],
+          "description": "`error` means the price list could not be checked, so no pass or fail was reached."
         },
         "summary": {
           "type": "string"
+        },
+        "error": {
+          "type": "string",
+          "description": "Why the price list could not be checked. Set only when status is `error`."
         },
         "priceListId": {
           "type": "string"
@@ -86,6 +113,32 @@
           "items": {
             "type": "string"
           }
+        },
+        "orgScope": {
+          "type": "object",
+          "properties": {
+            "unreadableCacheKeys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "staleCacheKeys": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "selectedSnapshotIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": ["unreadableCacheKeys", "staleCacheKeys", "selectedSnapshotIds"],
+          "additionalProperties": false,
+          "description": "The unreadable keys, stale keys, and snapshot ids found by the org-wide jobs alone. Present only on the report that ran them. Later price lists copy these, and none of the first price list's own keys."
         }
       },
       "required": [

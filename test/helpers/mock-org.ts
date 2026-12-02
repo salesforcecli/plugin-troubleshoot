@@ -62,8 +62,23 @@ export function noteInLists(soql: string, stats: InListStats): void {
 
 type BulkQuery = (soql: string) => Promise<EventEmitter>;
 
-function connectionFrom(query: BulkQuery): Connection {
-  return { bulk2: { query } } as unknown as Connection;
+/**
+ * Connection whose bulk and REST queries are both answered by the same runner, so a check passes whether
+ * it reads a row through a Bulk API 2.0 job or through a REST lookup. `onLookup` is told about the REST ones.
+ */
+function connectionFrom(query: BulkQuery, onLookup: (soql: string) => void = () => undefined): Connection {
+  const lookup = async (soql: string): Promise<{ done: boolean; totalSize: number; records: unknown[] }> => {
+    onLookup(soql);
+    const stream = await query(soql);
+    const records: unknown[] = [];
+    await new Promise<void>((resolve, reject) => {
+      stream.once('error', reject);
+      stream.once('end', resolve);
+      stream.on('record', (record) => records.push(record));
+    });
+    return { done: true, totalSize: records.length, records };
+  };
+  return { bulk2: { query }, query: lookup } as unknown as Connection;
 }
 
 /** Bulk query that rejects before a stream starts. */
@@ -119,6 +134,61 @@ export function streamingBulkConnection(recordsFor: (soql: string) => Iterable<R
     return Promise.resolve(stream);
   });
   return { connection, soql };
+}
+
+/**
+ * Connection whose Bulk API 2.0 queries are answered by an async runner that returns rows. A runner that
+ * throws rejects the query, as a failed bulk job would.
+ */
+export function runnerConnection(run: (soql: string) => Promise<Array<Record<string, unknown>>>): Connection {
+  return connectionFrom(async (statement) => {
+    const rows = await run(statement);
+    const stream = new EventEmitter();
+    setImmediate(() => {
+      for (const record of rows) stream.emit('record', record);
+      stream.emit('end');
+    });
+    return stream;
+  });
+}
+
+/** One canned answer: statements matching `when` return `rows`, or are rejected with `reject`. */
+export type Route = { when: RegExp; rows?: Array<Record<string, unknown>>; reject?: string };
+
+/**
+ * Connection for command-level tests. The first route whose pattern matches a statement supplies its rows
+ * or its rejection, and any other statement returns no rows. Describe lists the given field names. Rows are
+ * passed as written, so tests can use the string form ("true") that a Bulk API 2.0 CSV result has.
+ */
+export function routedConnection(
+  routes: Route[],
+  describedFields: string[] = []
+): { connection: Connection; soql: string[]; lookups: string[] } {
+  const soql: string[] = [];
+  const lookups: string[] = [];
+  let viaLookup = false;
+  const connection = connectionFrom(
+    (statement) => {
+      // A REST lookup is answered by the same routes but is not a Bulk job, so `soql` lists Bulk statements only.
+      if (viaLookup) viaLookup = false;
+      else soql.push(statement);
+      const route = routes.find((candidate) => candidate.when.test(statement));
+      if (route?.reject) return Promise.reject(new Error(route.reject));
+      const stream = new EventEmitter();
+      setImmediate(() => {
+        for (const record of route?.rows ?? []) stream.emit('record', record);
+        stream.emit('end');
+      });
+      return Promise.resolve(stream);
+    },
+    (statement) => {
+      viaLookup = true;
+      lookups.push(statement);
+    }
+  );
+  (connection as unknown as { describe: () => Promise<unknown> }).describe = () =>
+    Promise.resolve({ fields: describedFields.map((name) => ({ name })) });
+  return { connection, soql, lookups };
 }
 
 /**

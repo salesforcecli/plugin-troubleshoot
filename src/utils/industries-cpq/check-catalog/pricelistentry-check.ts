@@ -49,7 +49,7 @@ export async function checkPriceListEntryRecords(conn: OrgReader): Promise<Findi
   } catch (error) {
     return {
       check: 'price_list_entry_missing_pricing_element',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check price list entries: ${errorMessage(error)}`,
     };
   }
@@ -85,7 +85,7 @@ export async function checkPriceListEntryDisplayText(conn: OrgReader): Promise<F
   } catch (error) {
     return {
       check: 'price_list_entry_missing_display_text',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check price list entry display text: ${errorMessage(error)}`,
     };
   }

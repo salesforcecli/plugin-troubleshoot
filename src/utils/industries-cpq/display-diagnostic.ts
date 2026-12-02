@@ -26,7 +26,7 @@ type MessageSet = {
 };
 
 /**
- * Build the command result from findings. Status is fail when any finding failed.
+ * Build the command result from findings. Status is error when any check could not run, else fail when any finding failed.
  *
  * @param findings Check outcomes that decide pass or fail and fill the result
  * @param label Object or command name interpolated into the summary text
@@ -39,11 +39,15 @@ export function resultFrom(
   context: Omit<DiagnosticResult, 'status' | 'summary' | 'findings'> = {}
 ): DiagnosticResult {
   const failed = findings.filter((finding) => finding.status === 'fail').length;
+  const errored = findings.filter((finding) => finding.status === 'error').length;
   return {
     ...context,
-    status: failed > 0 ? 'fail' : 'pass',
+    status: errored > 0 ? 'error' : failed > 0 ? 'fail' : 'pass',
     summary:
-      failed > 0
+      errored > 0
+        ? sharedMessages.getMessage('summary.errored', [errored, label]) +
+          (failed > 0 ? `. ${sharedMessages.getMessage('summary.failed', [failed, label])}` : '')
+        : failed > 0
         ? sharedMessages.getMessage('summary.failed', [failed, label])
         : findings.length > 0
         ? sharedMessages.getMessage('summary.passed', [label])
@@ -96,6 +100,7 @@ export type CatalogPrinter = ResultsPrinter & {
 function statusLabel(status: DiagnosticStatus): string {
   if (status === 'pass') return sharedMessages.getMessage('results.pass');
   if (status === 'warning') return sharedMessages.getMessage('results.warn');
+  if (status === 'error') return sharedMessages.getMessage('results.error');
   return sharedMessages.getMessage('results.fail');
 }
 
@@ -292,7 +297,7 @@ function resultCell(test: string, finding: Finding): string {
   const report = finding.details?.report;
   const pass = sharedMessages.getMessage('results.pass');
   const warn = sharedMessages.getMessage('results.warn');
-  const fail = sharedMessages.getMessage('results.fail');
+  const fail = sharedMessages.getMessage(finding.status === 'error' ? 'results.error' : 'results.fail');
   if (finding.status === 'pass') return report ? `${pass}\n${bulletLines(report)}` : pass;
   if (finding.status === 'warning') {
     const body = [finding.message, report].filter((part) => part && part.trim() !== '').join('\n');

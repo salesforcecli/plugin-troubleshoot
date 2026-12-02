@@ -51,7 +51,7 @@ describe('check-cart query errors', () => {
       const failures = [checks.cart, checks.lineItems, checks.assets]
         .flat()
         .flatMap((group) => group.findings)
-        .filter((finding) => finding.status === 'fail');
+        .filter((finding) => finding.status === 'error');
 
       expect(failures.length).to.be.greaterThan(0);
       for (const finding of failures) expect(finding.message).to.include(message);

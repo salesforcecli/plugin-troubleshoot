@@ -142,20 +142,37 @@ function rewriteNamespaceText(value: unknown, namespace: string): unknown {
 }
 
 /**
- * Rename record keys from the org namespace back to vlocity_cmt so checks can keep their field names.
+ * Swap a namespace prefix at the start of each dotted segment of a key, so `Ns__A__r.Ns__B__c` is
+ * remapped but `Discount_Ns__c` is left alone. Prefixes compare without regard to case.
  *
- * @param value Record, array, or scalar whose object keys may start with fromPrefix
- * @param fromPrefix Org namespace prefix, including the trailing __
- * @param toPrefix Canonical vlocity_cmt__ prefix written in its place
+ * @param key Field name or dotted relationship path
+ * @param fromPrefix Namespace prefix currently on the key, including the trailing __
+ * @param toPrefix Namespace prefix written in its place, including the trailing __
  *
  */
-function remapRecordKeys(value: unknown, fromPrefix: string, toPrefix: string): unknown {
+function remapKeyPrefix(key: string, fromPrefix: string, toPrefix: string): string {
+  const from = fromPrefix.toLowerCase();
+  return key
+    .split('.')
+    .map((segment) => (segment.toLowerCase().startsWith(from) ? toPrefix + segment.slice(fromPrefix.length) : segment))
+    .join('.');
+}
+
+/**
+ * Rename record keys from one namespace prefix to another, walking nested values, so checks can keep
+ * their canonical field names.
+ *
+ * @param value Record, array, or scalar whose object keys may start with fromPrefix
+ * @param fromPrefix Namespace prefix currently on the keys, including the trailing __
+ * @param toPrefix Namespace prefix written in its place, including the trailing __
+ *
+ */
+export function remapRecordKeys(value: unknown, fromPrefix: string, toPrefix: string): unknown {
   if (Array.isArray(value)) return value.map((item) => remapRecordKeys(item, fromPrefix, toPrefix));
   if (!isPlainRecord(value)) return value;
   const remapped: Record<string, unknown> = {};
   for (const [key, child] of Object.entries(value)) {
-    const nextKey = key.startsWith(fromPrefix) ? toPrefix + key.slice(fromPrefix.length) : key;
-    remapped[nextKey] = remapRecordKeys(child, fromPrefix, toPrefix);
+    remapped[remapKeyPrefix(key, fromPrefix, toPrefix)] = remapRecordKeys(child, fromPrefix, toPrefix);
   }
   return remapped;
 }

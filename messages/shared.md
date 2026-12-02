@@ -22,6 +22,14 @@ Price list %s was not found.
 
 - Confirm the id belongs to the org passed with --target-org, or omit --price-list-id to check every price list.
 
+# error.BulkClauseUnsupported
+
+Bulk API 2.0 does not run queries that use %s.
+
+# error.BulkClauseUnsupported.actions
+
+- Rewrite the check so it reads the records and does that step in code.
+
 # error.BulkResultFailed
 
 A bulk query result could not be processed.
@@ -65,6 +73,14 @@ WARN
 # results.fail
 
 FAIL
+
+# results.error
+
+ERROR
+
+# summary.errored
+
+%s check(s) could not run in %s
 
 # summary.failed
 

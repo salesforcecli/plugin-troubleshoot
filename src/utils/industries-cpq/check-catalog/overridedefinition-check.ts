@@ -101,8 +101,8 @@ export async function checkOverrideDefinitionRecords(conn: OrgReader): Promise<F
   } catch (error) {
     const message = `Failed to check OverrideDefinition records: ${errorMessage(error)}`;
     return [
-      { check: 'override_definition_product_and_type', status: 'fail', message },
-      { check: 'override_definition_override_pair', status: 'fail', message },
+      { check: 'override_definition_product_and_type', status: 'error', message },
+      { check: 'override_definition_override_pair', status: 'error', message },
     ];
   }
   return [checkProductAndOverrideType(records), checkOverridePair(records)];

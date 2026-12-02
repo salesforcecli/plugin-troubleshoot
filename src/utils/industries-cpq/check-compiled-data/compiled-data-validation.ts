@@ -15,7 +15,7 @@
  */
 
 import { Messages } from '@salesforce/core';
-import { escapeSoqlString } from '../salesforce-query.js';
+import { escapeSoqlString, isFalse, isTrue } from '../salesforce-query.js';
 
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
 const sharedMessages = Messages.loadMessages('@salesforce/plugin-troubleshoot', 'shared');
@@ -177,9 +177,25 @@ export type CompiledDataOptions = {
    */
   includeOrgChecks?: boolean;
   now?: Date;
+  /**
+   * Holds the setup that does not depend on the price list: CPQ settings, snapshots, and the cache key
+   * index. The first run fills it and later runs reuse it, so a many-price-list run reads it once.
+   */
+  shared?: SharedSetup;
   /** One line before each bulk job. Leave unset for quiet output, including JSON mode. */
   log?: ProgressLog;
 };
+
+type Setup = {
+  features: Features;
+  snapshots: SnapshotInfo[];
+  active: number[];
+  largest: number | null;
+  index: CacheIndex;
+  family: CompileFamily;
+};
+
+export type SharedSetup = { value?: Setup };
 
 export type FeatureMode = 'custom-setting' | 'default';
 
@@ -271,8 +287,11 @@ export type CompiledCount = {
 };
 
 export type CompiledDataReport = {
-  status: 'pass' | 'fail';
+  /** `error` means the price list could not be checked, so no pass or fail was reached. */
+  status: 'pass' | 'fail' | 'error';
   summary: string;
+  /** Why the price list could not be checked. Set only when status is `error`. */
+  error?: string;
   priceListId: string;
   orderOnly: boolean;
   versioning: boolean;
@@ -287,6 +306,17 @@ export type CompiledDataReport = {
   counts: CompiledCount[];
   unreadableCacheKeys: string[];
   staleCacheKeys: string[];
+  /**
+   * The unreadable keys, stale keys, and snapshot ids found by the org-wide jobs alone. Present only on
+   * the report that ran them. Later price lists copy these, and none of the first price list's own keys.
+   */
+  orgScope?: OrgScope;
+};
+
+type OrgScope = {
+  unreadableCacheKeys: string[];
+  staleCacheKeys: string[];
+  selectedSnapshotIds: string[];
 };
 
 type Features = {
@@ -326,7 +356,8 @@ type CacheIndex = Map<string, Map<string, number[]>>;
 
 type LoadedPayload = {
   snapshotId: number;
-  body: string;
+  /** Raw text. Kept only when the caller asked for it, because it doubles the memory of a large payload. */
+  body: string | null;
   value: unknown;
 };
 
@@ -343,6 +374,11 @@ type CheckContext = {
   selected: number[];
   unreadable: string[];
   stale: string[];
+  /** True while the org-wide jobs run, so what they find is also recorded as org-scoped. */
+  orgPhase: boolean;
+  orgSelected: number[];
+  orgUnreadable: string[];
+  orgStale: string[];
   scopeLabel: string | null;
   payloads: PayloadStore;
   log?: ProgressLog;
@@ -359,18 +395,29 @@ export async function validateCompiledData(
   options: CompiledDataOptions
 ): Promise<CompiledDataReport> {
   const now = options.now ?? new Date();
-  const features = await resolveFeatures(query, options);
+  let setup = options.shared?.value;
+  const features = setup?.features ?? (await resolveFeatures(query, options));
   const priceListIds = await loadPriceListIds(query, options.priceListId, options.log);
   const includeOrg = options.includeOrgChecks !== false;
-  const snapshots = await loadSnapshots(query, now, options.log);
-  const active = uniqueNumbers(snapshots.map((snapshot) => Number(snapshot.snapshotId)));
-  const largest = active[0] ?? null;
+  if (!setup) {
+    const loadedSnapshots = await loadSnapshots(query, now, options.log);
+    const loadedActive = uniqueNumbers(loadedSnapshots.map((snapshot) => Number(snapshot.snapshotId)));
+    const loadedIndex = await loadCacheIndex(query, loadedActive, options.log);
+    setup = {
+      features,
+      snapshots: loadedSnapshots,
+      active: loadedActive,
+      largest: loadedActive[0] ?? null,
+      index: loadedIndex,
+      family: detectFamily(loadedIndex, loadedActive[0] ?? null),
+    };
+    if (options.shared) options.shared.value = setup;
+  }
+  const { snapshots, active, largest, index, family } = setup;
   const selected: number[] = [];
   const unreadable: string[] = [];
   const stale: string[] = [];
   const allowed = new Set(active);
-  const index = await loadCacheIndex(query, active, options.log);
-  const family = detectFamily(index, largest);
   const largestInfo = snapshots.find((snapshot) => snapshot.snapshotId === formatDecimal(largest ?? NaN));
   const ctx: CheckContext = {
     query,
@@ -385,8 +432,21 @@ export async function validateCompiledData(
     selected,
     unreadable,
     stale,
+    orgPhase: false,
+    orgSelected: [],
+    orgUnreadable: [],
+    orgStale: [],
     scopeLabel: labelFor(active),
-    payloads: new PayloadStore(query, active, allowed, unreadable, options.log),
+    payloads: new PayloadStore(
+      query,
+      active,
+      allowed,
+      (key) => {
+        unreadable.push(key);
+        if (ctx.orgPhase) ctx.orgUnreadable.push(key);
+      },
+      options.log
+    ),
     log: options.log,
     scope: PREPARE,
   };
@@ -408,6 +468,15 @@ export async function validateCompiledData(
     counts,
     unreadableCacheKeys: [...new Set(unreadable)],
     staleCacheKeys: [...new Set(stale)].sort(),
+    ...(includeOrg
+      ? {
+          orgScope: {
+            unreadableCacheKeys: [...new Set(ctx.orgUnreadable)],
+            staleCacheKeys: [...new Set(ctx.orgStale)].sort(),
+            selectedSnapshotIds: uniqueDecimals(ctx.orgSelected),
+          },
+        }
+      : {}),
   };
 }
 
@@ -426,7 +495,10 @@ async function resolveFeatures(query: SoqlRunner, options: CompiledDataOptions):
       'CpqConfigurationSetup__c'
     );
     return { ...detectFeatures(rows), featureMode: 'custom-setting' };
-  } catch {
+  } catch (error) {
+    // Only a missing object or field means CPQ settings are absent. A permission error, a timeout or a
+    // transient bulk failure would give a confident result built on the wrong settings, so it propagates.
+    if (!isMissingSetupError(error)) throw error;
     return {
       orderOnly: false,
       versioning: false,
@@ -435,6 +507,14 @@ async function resolveFeatures(query: SoqlRunner, options: CompiledDataOptions):
       featureMode: 'default',
     };
   }
+}
+
+/** True when the failure says the setup object or one of its fields does not exist in the org. */
+function isMissingSetupError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /INVALID_TYPE|INVALID_FIELD|sObject type .* is not supported|No such column|doesn't exist|does not exist/i.test(
+    message
+  );
 }
 
 /** Derive compile features from CpqConfigurationSetup__c. Order-only is CPQNext without CPQNext1b. */
@@ -458,12 +538,12 @@ function detectFeatures(rows: Array<Record<string, unknown>>): {
  * has that report.
  */
 async function runChecks(ctx: CheckContext, includeOrg: boolean): Promise<CompiledCount[]> {
-  const rules = includeOrg ? await compareOrg(ctx) : [];
+  const rules = includeOrg ? await inOrgPhase(ctx, () => compareOrg(ctx)) : [];
   const facts = await loadPriceListEntries(ctx);
   const promotions = await comparePromotions(ctx);
   const context = await compareContext(ctx, facts, promotions.eligibleIds);
   const procedures = await compareProcedures(ctx, facts.products);
-  const mappers = includeOrg ? await compareMappers(ctx) : [];
+  const mappers = includeOrg ? await inOrgPhase(ctx, () => compareMappers(ctx)) : [];
   const promoProducts = await loadPromoHierarchyProducts(ctx, facts.products);
   const hierarchy = hierarchyType(ctx.family);
   const roots = compareRoots(ctx, facts.products, hierarchy, promoProducts);
@@ -477,7 +557,7 @@ async function runChecks(ctx: CheckContext, includeOrg: boolean): Promise<Compil
       ? [await comparePromotionItems(ctx, promotions.foundIds)]
       : [];
   const prices = await comparePrices(ctx, facts.ples, roots.compiled);
-  const time = includeOrg ? await compareTimeCatalog(ctx) : [];
+  const time = includeOrg ? await inOrgPhase(ctx, () => compareTimeCatalog(ctx)) : [];
   return [
     ...rules,
     context.rules,
@@ -495,6 +575,39 @@ async function runChecks(ctx: CheckContext, includeOrg: boolean): Promise<Compil
     prices,
     ...time,
   ];
+}
+
+/** Run an org-wide job so the keys and snapshots it finds are recorded as org-scoped. */
+async function inOrgPhase<T>(ctx: CheckContext, run: () => Promise<T>): Promise<T> {
+  ctx.orgPhase = true;
+  try {
+    return await run();
+  } finally {
+    ctx.orgPhase = false;
+  }
+}
+
+/** Build the report for a price list that could not be checked, so one failure does not hide the others. */
+export function errorReport(priceListId: string, message: string): CompiledDataReport {
+  return {
+    status: 'error',
+    summary: message,
+    error: message,
+    priceListId,
+    orderOnly: false,
+    versioning: false,
+    includeNonOrderableInPcp: true,
+    enhancedCaching: false,
+    compileFamily: 'cart',
+    featureMode: 'default',
+    snapshots: [],
+    selectedSnapshotIds: [],
+    largestSnapshotId: null,
+    largestSnapshotStatus: null,
+    counts: [],
+    unreadableCacheKeys: [],
+    staleCacheKeys: [],
+  };
 }
 
 /** Sort count rows into compile-job order. */
@@ -1480,7 +1593,7 @@ async function compareDimensions(ctx: CheckContext, ruleIds: Set<string>): Promi
   const body = JSON.stringify(blob ?? '');
   for (const ref of refs) {
     source.add(ref);
-    if (body.includes(ref)) found.add(ref);
+    if (hasToken(body, ref)) found.add(ref);
   }
   return tally(
     'Context dimensions',
@@ -1740,7 +1853,7 @@ async function loadHierarchyProofs(
     noteHit(ctx, hit.key, hit.snapshot);
     keyByRoot.set(root.id, hit.key);
   }
-  const loaded = await ctx.payloads.load(hierarchy, [...keyByRoot.values()], hierarchyValidation);
+  const loaded = await ctx.payloads.load(hierarchy, [...keyByRoot.values()], hierarchyValidation, true);
   const proofs = new Map<string, { ids: Set<string>; body: string }>();
   for (const root of roots) {
     const key = keyByRoot.get(root.id);
@@ -1759,7 +1872,7 @@ function overrideTookEffect(row: Record<string, unknown>, proof: { ids: Set<stri
   const pciId = text(row[field('OverridingProductChildItemId__c')]);
   const productHit = childProductId !== '' && proof.ids.has(childProductId);
   if (proof.body === '') return productHit;
-  const pciHit = pciId !== '' && proof.body.includes(pciId);
+  const pciHit = pciId !== '' && hasToken(proof.body, pciId);
   if (childProductId === '') return pciHit;
   return productHit && pciHit;
 }
@@ -1816,7 +1929,7 @@ async function compareAttributes(
     const label = `${productId}:${token}`;
     source.add(label);
     const body = bodies.get(productId) ?? '';
-    if (body.includes(token)) found.add(label);
+    if (hasToken(body, token)) found.add(label);
   }
   return tally('Attributes', field('Attribute__c'), null, 'price-list', source, found, [], ctx.scopeLabel);
 }
@@ -1979,8 +2092,14 @@ async function compareDatedRecords(
   return tally(check, field(objectName), null, 'org', source, found, excluded, ctx.scopeLabel);
 }
 
-class PayloadStore {
+/**
+ * Reads compiled payload bodies and keeps them only while the compile job that asked for them runs.
+ * A later job that needs the same key reads it again, so memory stays at one job's payloads instead of
+ * growing with every key the run touches.
+ */
+export class PayloadStore {
   private readonly loaded = new Map<string, LoadedPayload | null>();
+  private readonly reported = new Set<string>();
   private scope: LogScope = PREPARE;
 
   /** Keep the query runner and the snapshots this store may read. */
@@ -1988,21 +2107,31 @@ class PayloadStore {
     private readonly query: SoqlRunner,
     private readonly active: number[],
     private readonly allowed: Set<number>,
-    private readonly unreadable: string[],
+    private readonly onUnreadable: (key: string) => void,
     private readonly log?: ProgressLog
   ) {}
 
-  /** Attach later payload reads to the compile job and step that requested them. */
+  /** Attach later payload reads to the compile job and step that requested them. A new job drops the last job's payloads. */
   public use(scope: LogScope): void {
+    if (scope.job !== this.scope.job) this.loaded.clear();
     this.scope = scope;
   }
 
   /**
    * Read CachedAPIResponse__c bodies for the requested keys, assembling overflow sequences into one
-   * payload.
+   * payload. Pass keepBody when the caller searches the raw text; otherwise only the parsed value is kept.
    */
-  public async load(typeName: string, keys: string[], label = typeName): Promise<Map<string, LoadedPayload>> {
-    const pending = [...new Set(keys)].filter((key) => key !== '' && !this.loaded.has(storeKey(typeName, key)));
+  public async load(
+    typeName: string,
+    keys: string[],
+    label = typeName,
+    keepBody = false
+  ): Promise<Map<string, LoadedPayload>> {
+    const pending = [...new Set(keys)].filter((key) => {
+      if (key === '') return false;
+      const cached = this.loaded.get(storeKey(typeName, key));
+      return cached === undefined || (keepBody && cached !== null && cached.body === null);
+    });
     if (pending.length > 0 && this.active.length > 0) {
       const rows = await chunked(
         this.query,
@@ -2026,10 +2155,14 @@ class PayloadStore {
           continue;
         }
         const parsed = parseBody(payload.body);
-        if (!parsed.ok) this.unreadable.push(key);
+        // A key read again after a job change is still one unreadable payload.
+        if (!parsed.ok && !this.reported.has(storeKey(typeName, key))) {
+          this.reported.add(storeKey(typeName, key));
+          this.onUnreadable(key);
+        }
         this.loaded.set(storeKey(typeName, key), {
           snapshotId: payload.snapshotId,
-          body: payload.body,
+          body: keepBody ? payload.body : null,
           value: parsed.ok ? parsed.value : null,
         });
       }
@@ -2290,6 +2423,25 @@ function rangeKeysFrom(value: unknown): string[] {
   return [];
 }
 
+/** True for a character that continues an identifier, so a match next to it is part of a longer code. */
+function isTokenChar(char: string | undefined): boolean {
+  return char !== undefined && /[\w-]/.test(char);
+}
+
+/**
+ * True when the token appears in the payload text as a whole code or id, not inside a longer one.
+ * `SIZE` matches `"SIZE"` but not `SIZE_XL` or `SIZE-XL`.
+ */
+export function hasToken(body: string, token: string): boolean {
+  if (token === '') return false;
+  let from = body.indexOf(token);
+  while (from !== -1) {
+    if (!isTokenChar(body[from - 1]) && !isTokenChar(body[from + token.length])) return true;
+    from = body.indexOf(token, from + 1);
+  }
+  return false;
+}
+
 /** True when an id appears as a value, as a token in a string, or anywhere in a nested payload. */
 function containsId(value: unknown, id: string): boolean {
   if (value === id) return true;
@@ -2334,8 +2486,14 @@ function maxSnapshot(index: CacheIndex, typeName: string, key: string, allowed: 
 
 /** Record the snapshot that held a hit, and mark the key stale when that snapshot is not the largest. */
 function noteHit(ctx: CheckContext, key: string, snapshotId: number): void {
-  if (snapshotId > 0) ctx.selected.push(snapshotId);
-  if (ctx.largest !== null && snapshotId > 0 && snapshotId < ctx.largest) ctx.stale.push(key);
+  if (snapshotId > 0) {
+    ctx.selected.push(snapshotId);
+    if (ctx.orgPhase) ctx.orgSelected.push(snapshotId);
+  }
+  if (ctx.largest !== null && snapshotId > 0 && snapshotId < ctx.largest) {
+    ctx.stale.push(key);
+    if (ctx.orgPhase) ctx.orgStale.push(key);
+  }
 }
 
 /** Format the snapshot ids of the payloads that were read for these keys. */
@@ -2398,26 +2556,33 @@ function dedupeExcluded(excluded: ExcludedId[]): ExcludedId[] {
   return [...byId.values()].sort((left, right) => left.id.localeCompare(right.id));
 }
 
-/** Copy org-wide checks onto a price-list report that was run with includeOrgChecks false. */
+/**
+ * Copy org-wide checks onto a price-list report that was run with includeOrgChecks false. Only what the
+ * org-wide jobs found is carried over. The first price list's own unreadable keys, stale keys, and
+ * snapshots stay with that price list, so one bad payload does not fail every later report.
+ */
 export function combineCompiledReports(org: CompiledDataReport, catalog: CompiledDataReport): CompiledDataReport {
   const counts = [
     ...org.counts.filter((item) => item.scope === 'org'),
     ...catalog.counts.filter((item) => item.scope === 'price-list'),
   ];
-  const unreadable = [...new Set([...org.unreadableCacheKeys, ...catalog.unreadableCacheKeys])];
-  const stale = [...new Set([...org.staleCacheKeys, ...catalog.staleCacheKeys])].sort();
+  const orgScope: OrgScope = org.orgScope ?? { unreadableCacheKeys: [], staleCacheKeys: [], selectedSnapshotIds: [] };
+  const unreadable = [...new Set([...orgScope.unreadableCacheKeys, ...catalog.unreadableCacheKeys])];
+  const stale = [...new Set([...orgScope.staleCacheKeys, ...catalog.staleCacheKeys])].sort();
+  const { orgScope: ignored, ...catalogReport } = catalog;
+  void ignored;
   return {
     ...summarize(counts, unreadable),
-    priceListId: catalog.priceListId,
-    orderOnly: catalog.orderOnly,
-    versioning: catalog.versioning,
-    includeNonOrderableInPcp: catalog.includeNonOrderableInPcp,
-    enhancedCaching: catalog.enhancedCaching,
-    compileFamily: catalog.compileFamily,
-    featureMode: catalog.featureMode,
+    priceListId: catalogReport.priceListId,
+    orderOnly: catalogReport.orderOnly,
+    versioning: catalogReport.versioning,
+    includeNonOrderableInPcp: catalogReport.includeNonOrderableInPcp,
+    enhancedCaching: catalogReport.enhancedCaching,
+    compileFamily: catalogReport.compileFamily,
+    featureMode: catalogReport.featureMode,
     snapshots: org.snapshots,
     selectedSnapshotIds: uniqueDecimals(
-      [...org.selectedSnapshotIds, ...catalog.selectedSnapshotIds].map((snapshotId) => Number(snapshotId))
+      [...orgScope.selectedSnapshotIds, ...catalogReport.selectedSnapshotIds].map((snapshotId) => Number(snapshotId))
     ),
     largestSnapshotId: org.largestSnapshotId,
     largestSnapshotStatus: org.largestSnapshotStatus,
@@ -2598,16 +2763,6 @@ function labelFor(values: number[]): string | null {
 function record(value: unknown): Record<string, unknown> | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   return value as Record<string, unknown>;
-}
-
-/** True for a boolean true or the string true. */
-function isTrue(value: unknown): boolean {
-  return value === true || value === 'true';
-}
-
-/** True for a boolean false or the string false. */
-function isFalse(value: unknown): boolean {
-  return value === false || value === 'false';
 }
 
 /** Read RecordType.DeveloperName from a row. */

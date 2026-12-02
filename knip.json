@@ -1,9 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["src/commands/**/*.ts", "bin/dev.js", "bin/run.js", "test/**/*.ts"],
+  "entry": ["src/commands/**/*.ts", "bin/dev.js", "bin/run.js", "test/**/*.ts", "scripts/**/*.mjs"],
   "project": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.mjs"],
   "ignoreBinaries": ["mocha", "nyc", "wireit"],
-  "ignoreDependencies": ["@oclif/plugin-help", "@salesforce/dev-config", "@types/sinon", "chai", "ts-node"],
+  "ignoreDependencies": ["@salesforce/dev-config", "@types/sinon", "chai", "ts-node"],
   "ignoreIssues": {
     "src/types/diagnostic-results.ts": ["types"],
     "src/utils/industries-cpq/check-compiled-data/compiled-data-validation.ts": ["types"]

@@ -98,7 +98,7 @@ async function checkStaleAttributeJson(conn: OrgReader): Promise<Finding> {
   } catch (error) {
     return {
       check: 'stale_attribute_json',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check attribute JSON against attribute assignments: ${errorMessage(error)}`,
     };
   }
@@ -116,7 +116,7 @@ async function checkStaleAttributeJson(conn: OrgReader): Promise<Finding> {
   } catch (error) {
     return {
       check: 'stale_attribute_json',
-      status: 'fail',
+      status: 'error',
       message: `Failed to read product attribute JSON: ${errorMessage(error)}`,
     };
   }
@@ -243,7 +243,7 @@ async function checkInvalidAttributeMetadata(conn: OrgReader): Promise<Finding> 
   } catch (error) {
     return {
       check: 'invalid_attribute_metadata_json',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check attribute metadata JSON: ${errorMessage(error)}`,
     };
   }

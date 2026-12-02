@@ -60,7 +60,7 @@ async function checkDuplicateProductCodes(conn: OrgReader): Promise<Finding> {
   } catch (error) {
     return {
       check: 'duplicate_product_code',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check duplicate ProductCode values: ${errorMessage(error)}`,
     };
   }

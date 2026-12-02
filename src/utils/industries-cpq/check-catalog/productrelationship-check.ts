@@ -84,8 +84,8 @@ export async function checkProductRelationshipRecords(conn: OrgReader): Promise<
   } catch (error) {
     const message = `Failed to check product relationship integrity: ${errorMessage(error)}`;
     return [
-      { check: 'product_relationship_type_and_related_product', status: 'fail', message },
-      { check: 'product_relationship_product', status: 'fail', message },
+      { check: 'product_relationship_type_and_related_product', status: 'error', message },
+      { check: 'product_relationship_product', status: 'error', message },
     ];
   }
   return [checkRelationshipTypeAndRelatedProduct(records), checkProductReference(records)];

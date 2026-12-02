@@ -92,6 +92,14 @@ Unreadable compiled payloads
 
 CpqConfigurationSetup__c could not be read. Order-only and versioning filters are off.
 
+# results.priceListFailed
+
+Could not check price list %s: %s
+
+# results.inactivePriceLists
+
+%s inactive price list(s) were not checked:
+
 # results.listing
 
 Listing price lists

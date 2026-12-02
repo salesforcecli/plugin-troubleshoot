@@ -62,7 +62,7 @@ export async function checkMigratedLineNumberFormat(bundle: CartAssetBundle, con
   } catch (error) {
     return {
       check: 'asset_line_number_format',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check migrated asset line number format: ${errorMessage(error)}`,
     };
   }
@@ -104,7 +104,7 @@ async function queryReferenceGaps(bundle: CartAssetBundle, conn: OrgReader): Pro
   } catch (error) {
     return {
       check: 'asset_reference_integrity',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check asset references: ${errorMessage(error)}`,
     };
   }
@@ -150,7 +150,7 @@ export async function checkOriginatingOrderIntegrity(bundle: CartAssetBundle, co
     return [
       {
         check: 'asset_originating_order',
-        status: 'fail',
+        status: 'error',
         message: `Failed to check originating order lines: ${errorMessage(error)}`,
       },
     ];
@@ -188,7 +188,7 @@ export async function checkPriceAndQuantityIntegrity(bundle: CartAssetBundle, co
     return [
       {
         check: 'asset_price_quantity',
-        status: 'fail',
+        status: 'error',
         message: `Failed to check asset price and quantity: ${errorMessage(error)}`,
       },
     ];

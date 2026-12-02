@@ -100,7 +100,7 @@ async function checkRequiredAttributeAssignmentFields(conn: OrgReader): Promise<
   } catch (error) {
     return {
       check: 'attribute_assignment_missing_fields',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check attribute assignments: ${errorMessage(error)}`,
     };
   }
@@ -137,7 +137,7 @@ async function checkPicklistValueType(conn: OrgReader): Promise<Finding> {
   } catch (error) {
     return {
       check: 'attribute_assignment_picklist',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check picklist attribute assignments: ${errorMessage(error)}`,
     };
   }

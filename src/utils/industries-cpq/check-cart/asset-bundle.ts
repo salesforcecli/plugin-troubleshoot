@@ -105,7 +105,7 @@ export function bundleSkip(bundle: CartAssetBundle, check: string, subject: stri
   if (bundle.loadError) {
     return {
       check,
-      status: 'fail',
+      status: 'error',
       message: `Failed to resolve the root asset bundle: ${bundle.loadError}`,
     };
   }
@@ -119,7 +119,13 @@ export function bundleSkip(bundle: CartAssetBundle, check: string, subject: stri
   return undefined;
 }
 
-/** Query Asset rows whose reference or root id is in the cart bundle. */
+/** Make sure the select clause reads Id, so assets that match in more than one chunk can be counted once. */
+function withId(selectClause: string): string {
+  const fields = selectClause.trim().slice('SELECT'.length).split(',');
+  return fields.some((field) => field.trim() === 'Id') ? selectClause : `SELECT Id,${fields.join(',')}`;
+}
+
+/** Query Asset rows whose reference or root id is in the cart bundle. Each asset is returned once. */
 export async function queryBundleAssets<T extends Record<string, unknown>>(
   conn: OrgReader,
   bundle: CartAssetBundle,
@@ -127,15 +133,14 @@ export async function queryBundleAssets<T extends Record<string, unknown>>(
   extraWhere?: string
 ): Promise<T[]> {
   const records: T[] = [];
-  await eachBundleWhere(bundle, async (assetWhere) => {
-    const where = extraWhere ? `${assetWhere} AND (${extraWhere})` : assetWhere;
-    const rows = await executeQuery<T>(conn, `${selectClause} FROM Asset WHERE ${where}`);
-    records.push(...rows);
-  });
+  await forEachBundleAsset<T>(conn, bundle, selectClause, (record) => records.push(record), extraWhere);
   return records;
 }
 
-/** Visit each Asset in the cart bundle without keeping the full result. */
+/**
+ * Visit each Asset in the cart bundle without keeping the full result. An asset can match in two chunks
+ * (its AssetReferenceId__c in one and its RootItemId__c in another), so ids already seen are skipped.
+ */
 export async function forEachBundleAsset<T extends Record<string, unknown>>(
   conn: OrgReader,
   bundle: CartAssetBundle,
@@ -143,9 +148,18 @@ export async function forEachBundleAsset<T extends Record<string, unknown>>(
   visit: (record: T) => void,
   extraWhere?: string
 ): Promise<void> {
+  const seen = new Set<string>();
+  const select = withId(selectClause);
   await eachBundleWhere(bundle, async (assetWhere) => {
     const where = extraWhere ? `${assetWhere} AND (${extraWhere})` : assetWhere;
-    await forEachQueryRecord<T>(conn, `${selectClause} FROM Asset WHERE ${where}`, visit);
+    await forEachQueryRecord<T>(conn, `${select} FROM Asset WHERE ${where}`, (record) => {
+      const id = record.Id;
+      if (typeof id === 'string') {
+        if (seen.has(id)) return;
+        seen.add(id);
+      }
+      visit(record);
+    });
   });
 }
 

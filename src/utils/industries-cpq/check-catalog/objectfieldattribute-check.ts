@@ -49,7 +49,7 @@ export async function checkObjectFieldAttributeRecords(conn: OrgReader): Promise
   } catch (error) {
     return {
       check: 'object_field_attribute_missing_field_and_attribute',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check object field attributes: ${errorMessage(error)}`,
     };
   }

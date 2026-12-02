@@ -63,7 +63,7 @@ export async function checkOpportunityRecords(opportunityId: string, conn: OrgRe
   } catch (error) {
     fetchFailure = {
       check: 'fetch_opportunity_items',
-      status: 'fail',
+      status: 'error',
       message: `Failed to fetch opportunity line items: ${errorMessage(error)}`,
     };
   }

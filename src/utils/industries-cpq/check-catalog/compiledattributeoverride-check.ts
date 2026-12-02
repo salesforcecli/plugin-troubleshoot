@@ -48,7 +48,7 @@ export async function checkCompiledAttributeOverrideRecords(conn: OrgReader): Pr
   } catch (error) {
     return {
       check: 'compiled_attribute_override_missing_product',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check CompiledAttributeOverride records: ${errorMessage(error)}`,
     };
   }

@@ -33,7 +33,7 @@
     },
     "DiagnosticStatus": {
       "type": "string",
-      "enum": ["pass", "fail", "warning"],
+      "enum": ["pass", "fail", "warning", "error"],
       "description": "Status of a diagnostic check"
     },
     "Finding": {

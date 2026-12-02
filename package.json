@@ -12,6 +12,7 @@
   },
   "devDependencies": {
     "@oclif/plugin-command-snapshot": "^6.0.6",
+    "@oclif/plugin-help": "^7.0.0",
     "@salesforce/cli-plugins-testkit": "^5.3.76",
     "@salesforce/dev-scripts": "^15.0.0",
     "@salesforce/plugin-command-reference": "^3.1.151",
@@ -19,6 +20,7 @@
     "@types/mocha": "^10.0.10",
     "@types/node": "^22",
     "@types/sinon": "^10.0.20",
+    "ajv": "^8.18.0",
     "eslint": "^10.13.0",
     "eslint-config-salesforce-typescript": "^7.0.6",
     "eslint-plugin-security": "^4.2.1",
@@ -75,8 +77,8 @@
   "scripts": {
     "build": "wireit",
     "check:dead-code": "knip",
-    "check:org-writes": "node scripts/check-org-writes.mjs",
-    "check:soql": "node scripts/check-soql-escape.mjs",
+    "check:org-writes": "wireit",
+    "check:soql": "wireit",
     "check:types": "tsc -p . --noEmit --pretty && tsc -p ./test --noEmit --pretty",
     "clean": "sf-clean",
     "clean-all": "sf-clean all",
@@ -128,8 +130,28 @@
       ],
       "output": []
     },
+    "check:soql": {
+      "command": "node scripts/check-soql-escape.mjs",
+      "files": [
+        "src/**/*.ts",
+        "scripts/check-soql-escape.mjs"
+      ],
+      "output": []
+    },
+    "check:org-writes": {
+      "command": "node scripts/check-org-writes.mjs",
+      "files": [
+        "src/**/*.ts",
+        "scripts/check-org-writes.mjs"
+      ],
+      "output": []
+    },
     "lint": {
       "command": "eslint src test --color --cache --cache-location .eslintcache",
+      "dependencies": [
+        "check:soql",
+        "check:org-writes"
+      ],
       "files": [
         "src/**/*.ts",
         "test/**/*.ts",

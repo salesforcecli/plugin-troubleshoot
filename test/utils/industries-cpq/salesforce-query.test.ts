@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+/* eslint-disable camelcase */
 import { EventEmitter } from 'node:events';
 import { expect } from 'chai';
 import { Connection } from '@salesforce/core';
@@ -21,6 +22,7 @@ import { failingBulkConnection, QUERY_ERRORS, salesforceId, streamingBulkConnect
 import { withCpqNamespace } from '../../../src/utils/industries-cpq/cpq-namespace.js';
 import {
   escapeSoqlString,
+  executeLookup,
   executeQuery,
   forEachQueryRecord,
 } from '../../../src/utils/industries-cpq/salesforce-query.js';
@@ -50,7 +52,7 @@ describe('escapeSoqlString', () => {
 });
 
 describe('bulk query', () => {
-  it('strips LIMIT and nests relationship fields from the bulk csv row', async () => {
+  it('keeps LIMIT and nests relationship fields from the bulk csv row', async () => {
     const captured: { soql?: string } = {};
     const jsonAttribute = 'vlocity_cmt__JSONAttribute__c';
     const connection = bulkConnection([{ Id: '01t', 'Product2.Name': 'Phone', [jsonAttribute]: '' }], captured);
@@ -59,7 +61,7 @@ describe('bulk query', () => {
       'SELECT Id, Product2.Name, vlocity_cmt__JSONAttribute__c FROM OrderItem LIMIT 10'
     );
 
-    expect(captured.soql).to.equal('SELECT Id, Product2.Name, vlocity_cmt__JSONAttribute__c FROM OrderItem');
+    expect(captured.soql).to.equal('SELECT Id, Product2.Name, vlocity_cmt__JSONAttribute__c FROM OrderItem LIMIT 10');
     expect(records).to.deep.equal([{ Id: '01t', Product2: { Name: 'Phone' }, [jsonAttribute]: null }]);
   });
 
@@ -79,11 +81,41 @@ describe('bulk query', () => {
     );
 
     expect(captured.soql).to.equal(
-      'SELECT vlocity_cpq9__AttributeId__r.vlocity_cpq9__Code__c FROM vlocity_cpq9__AttributeAssignment__c'
+      'SELECT vlocity_cpq9__AttributeId__r.vlocity_cpq9__Code__c FROM vlocity_cpq9__AttributeAssignment__c LIMIT 5'
     );
     const attribute = 'vlocity_cmt__AttributeId__r';
     const code = 'vlocity_cmt__Code__c';
     expect(records[0]?.[attribute]).to.deep.equal({ [code]: 'COLOR' });
+  });
+
+  it('rejects clauses Bulk API 2.0 does not run', async () => {
+    const connection = bulkConnection([], {});
+    for (const clause of ['OFFSET 5', 'GROUP BY Name']) {
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        await executeQuery(connection, `SELECT Name FROM Account ${clause}`);
+        expect.fail(`expected ${clause} to be rejected`);
+      } catch (error) {
+        expect((error as Error).message).to.include(clause.split(' ')[0]);
+      }
+    }
+  });
+
+  it('remaps only the namespace prefix at the start of a field name', async () => {
+    const connection = withCpqNamespace(
+      bulkConnection([{ Discount_Amt__c: '5', Amt__Code__c: 'X', 'Amt__Parent__r.Amt__Name__c': 'P' }], {}),
+      'Amt'
+    );
+    const records: Array<Record<string, unknown>> = [];
+    await forEachQueryRecord(connection, 'SELECT Id FROM vlocity_cmt__Thing__c', (record) => {
+      records.push(record);
+    });
+
+    expect(records[0]).to.deep.equal({
+      Discount_Amt__c: '5',
+      vlocity_cmt__Code__c: 'X',
+      vlocity_cmt__Parent__r: { vlocity_cmt__Name__c: 'P' },
+    });
   });
 
   it('retries a bulk query when the connection drops', async () => {
@@ -160,4 +192,76 @@ describe('bulk query volume', () => {
       expect(index).to.equal(count);
     });
   }
+});
+
+describe('lookup query', () => {
+  function restConnection(
+    run: (soql: string, options: unknown) => Promise<unknown>,
+    bulkCalls: string[] = []
+  ): Connection {
+    return {
+      query: run,
+      bulk2: {
+        query: (soql: string) => {
+          bulkCalls.push(soql);
+          return Promise.reject(new Error('a lookup must not start a bulk job'));
+        },
+      },
+    } as unknown as Connection;
+  }
+
+  it('reads through the REST query endpoint, drops "attributes", and starts no bulk job', async () => {
+    const bulkCalls: string[] = [];
+    const connection = restConnection(
+      () => Promise.resolve({ done: true, records: [{ attributes: { type: 'Order' }, Id: '801', Status: 'Draft' }] }),
+      bulkCalls
+    );
+    const records = await executeLookup(connection, "SELECT Id, Status FROM Order WHERE Id='801'");
+    expect(records).to.deep.equal([{ Id: '801', Status: 'Draft' }]);
+    expect(bulkCalls).to.deep.equal([]);
+  });
+
+  it('bounds the number of records it reads', async () => {
+    let seen: unknown;
+    await executeLookup(
+      restConnection((_soql, options) => {
+        seen = options;
+        return Promise.resolve({ done: true, records: [] });
+      }),
+      'SELECT Id FROM Order'
+    );
+    expect(seen).to.deep.equal({ autoFetch: true, maxFetch: 2000 });
+  });
+
+  it('retries a dropped connection and then returns the rows', async () => {
+    let calls = 0;
+    const records = await executeLookup(
+      restConnection(() => {
+        calls += 1;
+        return calls === 1
+          ? Promise.reject(new Error('socket hang up'))
+          : Promise.resolve({ done: true, records: [{ Id: '1' }] });
+      }),
+      'SELECT Id FROM Order'
+    );
+    expect(calls).to.equal(2);
+    expect(records).to.deep.equal([{ Id: '1' }]);
+  });
+
+  it('does not retry a query the org rejects', async () => {
+    let calls = 0;
+    try {
+      await executeLookup(
+        restConnection(() => {
+          calls += 1;
+          return Promise.reject(new Error(QUERY_ERRORS.soql));
+        }),
+        'SELECT FROM'
+      );
+      expect.fail('expected the query to throw');
+    } catch (error) {
+      expect((error as Error).message).to.equal(QUERY_ERRORS.soql);
+      expect(calls).to.equal(1);
+    }
+  });
 });

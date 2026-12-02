@@ -77,7 +77,7 @@ async function queryChildItems(soql: string, check: string, conn: OrgReader): Pr
   } catch (error) {
     return {
       check,
-      status: 'fail',
+      status: 'error',
       message: `Failed to check product child item integrity: ${errorMessage(error)}`,
     };
   }
@@ -187,7 +187,7 @@ async function checkNullProductIdInChildItems(conn: OrgReader): Promise<Finding>
   } catch (error) {
     return {
       check: 'null_product_id_in_relationships',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check product child item integrity: ${errorMessage(error)}`,
     };
   }
@@ -258,7 +258,7 @@ async function checkMissingRootPci(conn: OrgReader): Promise<Finding> {
   } catch (error) {
     return {
       check: 'missing_root_pci',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check Root PCI records: ${errorMessage(error)}`,
     };
   }
@@ -279,7 +279,7 @@ async function checkMissingRootPci(conn: OrgReader): Promise<Finding> {
   } catch (error) {
     return {
       check: 'missing_root_pci',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check products for a Root PCI: ${errorMessage(error)}`,
     };
   }

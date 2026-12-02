@@ -40,7 +40,7 @@ describe('check-catalog query errors', () => {
     it(`puts ${message.split(':')[0]} on the catalog finding`, async () => {
       const failed = failingBulkConnection(message);
       const findings = await checkProduct2Records(failed.connection);
-      const failures = findings.filter((finding) => finding.status === 'fail');
+      const failures = findings.filter((finding) => finding.status === 'error');
 
       expect(failures.length).to.be.greaterThan(0);
       for (const finding of failures) expect(finding.message).to.include(message);

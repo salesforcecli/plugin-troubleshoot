@@ -50,7 +50,7 @@ export async function checkPromotionRecords(conn: OrgReader): Promise<Finding> {
   } catch (error) {
     return {
       check: 'promotion_item_hierarchy_path',
-      status: 'fail',
+      status: 'error',
       message: `Failed to check promotion item hierarchy paths: ${errorMessage(error)}`,
     };
   }

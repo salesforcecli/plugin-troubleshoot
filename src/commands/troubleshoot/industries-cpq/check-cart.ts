@@ -37,6 +37,7 @@ import {
   resultFrom,
 } from '../../../utils/industries-cpq/display-diagnostic.js';
 import { createFailIdLog } from '../../../utils/industries-cpq/fail-id-log.js';
+import { setExitCode } from '../../../utils/industries-cpq/exit-code.js';
 import {
   cpqNamespaceFlag,
   presentCpqNamespace,
@@ -126,6 +127,7 @@ export default class IndustriesCpqCheckCart extends SfCommand<DiagnosticResult> 
       accountId,
       orderId,
     });
+    setExitCode(result.status);
     const failIds = createFailIdLog({ command: 'check-cart', directory: flags['output-dir'] });
     collectRecordFailIds(failIds, reportedGroups);
     if (!this.jsonEnabled()) {

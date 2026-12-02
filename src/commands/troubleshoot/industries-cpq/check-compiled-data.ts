@@ -21,13 +21,15 @@ import {
   CompiledCount,
   CompiledDataReport,
   CompiledStep,
+  errorReport,
   layoutCompiledJobs,
   QueryLogEntry,
+  SharedSetup,
   SnapshotInfo,
   validateCompiledData,
 } from '../../../utils/industries-cpq/check-compiled-data/compiled-data-validation.js';
 import { CompiledStepLog } from '../../../utils/industries-cpq/check-compiled-data/compiled-step-log.js';
-import { executeQuery } from '../../../utils/industries-cpq/salesforce-query.js';
+import { executeQuery, isTrue } from '../../../utils/industries-cpq/salesforce-query.js';
 import {
   applyCpqNamespace,
   cpqNamespaceFlag,
@@ -35,6 +37,7 @@ import {
   resolveCpqNamespace,
   withCpqNamespace,
 } from '../../../utils/industries-cpq/cpq-namespace.js';
+import { setExitCode } from '../../../utils/industries-cpq/exit-code.js';
 import { capPrintedLines, createFailIdLog, FailIdLog, moreText } from '../../../utils/industries-cpq/fail-id-log.js';
 
 Messages.importMessagesDirectoryFromMetaUrl(import.meta.url);
@@ -45,8 +48,12 @@ const messages = Messages.loadMessages(
 const sharedMessages = Messages.loadMessages('@salesforce/plugin-troubleshoot', 'shared');
 
 export type CheckCompiledDataResult = {
+  /** The worst report status: `error` if any price list could not be checked, else `fail`, else `pass`. */
+  status: 'pass' | 'fail' | 'error';
   /** One report per price list checked. */
   reports: CompiledDataReport[];
+  /** Price lists that are not active. They are listed and not checked. Unset when there are none. */
+  inactivePriceLists?: PriceListRef[];
   /** Path of the file listing every missing, excluded, stale, and unreadable id. Unset when the run found none. */
   failIdsFile?: string;
 };
@@ -97,10 +104,15 @@ export default class IndustriesCpqCheckCompiledData extends SfCommand<CheckCompi
         });
       }
       let priceLists: PriceListRef[];
+      let inactivePriceLists: PriceListRef[] = [];
       try {
-        priceLists = requestedId
-          ? [{ id: requestedId, name: '' }]
-          : await loadAllPriceLists((soql) => executeQuery(conn, soql));
+        if (requestedId) {
+          priceLists = [{ id: requestedId, name: '' }];
+        } else {
+          const listed = await loadAllPriceLists((soql) => executeQuery(conn, soql));
+          priceLists = listed.active;
+          inactivePriceLists = listed.inactive;
+        }
         listing.complete();
       } catch (error) {
         listing.abandon();
@@ -118,42 +130,54 @@ export default class IndustriesCpqCheckCompiledData extends SfCommand<CheckCompi
       }
       if (priceLists.length === 0) {
         this.warn(messages.getMessage('results.noPriceLists'));
-        return { reports: [] };
+        if (show) this.displayInactive(inactivePriceLists);
+        return finishResult({ reports: [], inactivePriceLists });
       }
 
       const reports: CompiledDataReport[] = [];
       let warnedDefault = false;
       let orgReport: CompiledDataReport | undefined;
+      const shared: SharedSetup = {};
       for (const [index, priceList] of priceLists.entries()) {
-        // One price list at a time so the org is not flooded with bulk jobs.
-        // eslint-disable-next-line no-await-in-loop
-        const compared = await this.compareListedPriceList({
-          show,
-          namespace,
-          priceList,
-          index,
-          includeOrgChecks: orgReport === undefined,
-          orgReport,
-          warnedDefault,
-          query: (soql) => executeQuery(conn, soql),
-        });
-        warnedDefault = compared.warnedDefault;
-        orgReport = compared.orgReport;
-        reports.push(compared.report);
+        try {
+          // One price list at a time so the org is not flooded with bulk jobs.
+          // eslint-disable-next-line no-await-in-loop
+          const compared = await this.compareListedPriceList({
+            show,
+            namespace,
+            priceList,
+            index,
+            includeOrgChecks: orgReport === undefined,
+            orgReport,
+            warnedDefault,
+            shared,
+            query: (soql) => executeQuery(conn, soql),
+          });
+          warnedDefault = compared.warnedDefault;
+          orgReport = compared.orgReport;
+          reports.push(compared.report);
+        } catch (error) {
+          // A single price list is a plain failure. With several, keep the reports built so far.
+          if (requestedId) throw error;
+          const message = error instanceof Error ? error.message : String(error);
+          this.warn(messages.getMessage('results.priceListFailed', [priceListLabel(priceList), message]));
+          reports.push(errorReport(priceList.id, message));
+        }
       }
       if (orgReport?.largestSnapshotStatus === 'Processing') {
         this.warn(messages.getMessage('results.processingSnapshot'));
       }
       const staleCacheKeys = [...new Set(reports.flatMap((report) => report.staleCacheKeys))].sort();
       const unreadableCacheKeys = [...new Set(reports.flatMap((report) => report.unreadableCacheKeys))];
-      this.collectFailIds(reports, namespace, staleCacheKeys, unreadableCacheKeys);
+      this.collectFailIds(reports, orgReport, namespace, staleCacheKeys, unreadableCacheKeys);
       if (show && orgReport) {
         this.log('');
         this.displayOrg({ ...orgReport, staleCacheKeys, unreadableCacheKeys }, namespace);
       }
+      if (show) this.displayInactive(inactivePriceLists);
       const failIdsFile = this.writeFailIds();
       const presented = presentCpqNamespace(reports, namespace);
-      return failIdsFile ? { reports: presented, failIdsFile } : { reports: presented };
+      return finishResult({ reports: presented, inactivePriceLists, failIdsFile });
     } finally {
       this.writeFailIds();
     }
@@ -163,6 +187,7 @@ export default class IndustriesCpqCheckCompiledData extends SfCommand<CheckCompi
    * Record every missing, excluded, stale, and unreadable id, whether or not the report is printed.
    *
    * @param reports One compiled-data report per price list, in the order they were compared
+   * @param orgReport The report that ran the org-wide jobs, which is the only one that lists them
    * @param namespace Package namespace used when naming objects on each fail-id line
    * @param staleCacheKeys Cache keys past their snapshot, recorded once for the whole run
    * @param unreadableCacheKeys Cache keys that could not be read, recorded once for the whole run
@@ -170,13 +195,14 @@ export default class IndustriesCpqCheckCompiledData extends SfCommand<CheckCompi
    */
   private collectFailIds(
     reports: CompiledDataReport[],
+    orgReport: CompiledDataReport | undefined,
     namespace: string,
     staleCacheKeys: string[],
     unreadableCacheKeys: string[]
   ): void {
-    for (const [index, report] of reports.entries()) {
-      // Only the first report lists the org-wide jobs; later reports repeat them but show price-list jobs only.
-      const counts = report.counts.filter((item) => index === 0 || item.scope === 'price-list');
+    for (const report of reports) {
+      // Only the report that ran the org-wide jobs lists them; later reports repeat them but show price-list jobs only.
+      const counts = report.counts.filter((item) => report === orgReport || item.scope === 'price-list');
       for (const failure of compiledFailLines(counts, namespace)) {
         this.failIds?.add(failure.check, failure.id, failure.detail);
       }
@@ -207,6 +233,7 @@ export default class IndustriesCpqCheckCompiledData extends SfCommand<CheckCompi
     includeOrgChecks: boolean;
     orgReport: CompiledDataReport | undefined;
     warnedDefault: boolean;
+    shared: SharedSetup;
     query: (soql: string) => Promise<Array<Record<string, unknown>>>;
   }): Promise<{ report: CompiledDataReport; orgReport: CompiledDataReport; warnedDefault: boolean }> {
     const label = priceListLabel(input.priceList);
@@ -218,6 +245,7 @@ export default class IndustriesCpqCheckCompiledData extends SfCommand<CheckCompi
       report = await validateCompiledData(input.query, {
         priceListId: input.priceList.id,
         includeOrgChecks: input.includeOrgChecks,
+        shared: input.shared,
         log: input.show ? (entry): void => steps.advance(entry, input.namespace) : undefined,
       });
       steps.complete();
@@ -237,6 +265,19 @@ export default class IndustriesCpqCheckCompiledData extends SfCommand<CheckCompi
       this.displayPriceList(report, input.namespace, label, input.includeOrgChecks);
     }
     return { report, orgReport, warnedDefault };
+  }
+
+  /**
+   * List the price lists that were skipped because they are not active.
+   *
+   * @param inactive Inactive price lists, in name order
+   *
+   */
+  private displayInactive(inactive: PriceListRef[]): void {
+    if (inactive.length === 0) return;
+    this.log('');
+    this.log(messages.getMessage('results.inactivePriceLists', [String(inactive.length)]));
+    for (const priceList of inactive) this.log(`- ${priceListLabel(priceList)}`);
   }
 
   /**
@@ -613,18 +654,26 @@ type PriceListRef = {
 };
 
 /**
- * Read every PriceList__c and return them sorted by name.
+ * Read every PriceList__c, sorted by name, and split them into active lists to check and inactive lists to
+ * report.
  *
  * @param query Runs the price-list SOQL and returns the rows
  *
  */
-async function loadAllPriceLists(
+export async function loadAllPriceLists(
   query: (soql: string) => Promise<Array<Record<string, unknown>>>
-): Promise<PriceListRef[]> {
-  const rows = await query('SELECT Id, Name FROM vlocity_cmt__PriceList__c');
-  const lists = rows.map((row) => ({ id: cell(row.Id), name: cell(row.Name) })).filter((row) => row.id !== '');
-  lists.sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id));
-  return lists;
+): Promise<{ active: PriceListRef[]; inactive: PriceListRef[] }> {
+  const rows = await query('SELECT Id, Name, vlocity_cmt__IsActive__c FROM vlocity_cmt__PriceList__c');
+  const byName = (left: PriceListRef, right: PriceListRef): number =>
+    left.name.localeCompare(right.name) || left.id.localeCompare(right.id);
+  const active: PriceListRef[] = [];
+  const inactive: PriceListRef[] = [];
+  for (const row of rows) {
+    const priceList = { id: cell(row.Id), name: cell(row.Name) };
+    if (priceList.id === '') continue;
+    (isTrue(row.vlocity_cmt__IsActive__c) ? active : inactive).push(priceList);
+  }
+  return { active: active.sort(byName), inactive: inactive.sort(byName) };
 }
 
 /**
@@ -659,4 +708,30 @@ function cell(value: unknown): string {
 function snapshotCell(item: CompiledCount): string {
   if (!item.snapshotScoped) return messages.getMessage('results.notFiltered');
   return item.snapshotId ?? messages.getMessage('results.none');
+}
+
+/**
+ * Set the result status from its reports, exit non-zero when any price list failed or errored, and add
+ * the optional fields only when they have a value.
+ *
+ * @param parts Reports, inactive price lists, and the fail-ids file path, if any
+ *
+ */
+function finishResult(parts: {
+  reports: CompiledDataReport[];
+  inactivePriceLists: PriceListRef[];
+  failIdsFile?: string;
+}): CheckCompiledDataResult {
+  const status = parts.reports.some((report) => report.status === 'error')
+    ? 'error'
+    : parts.reports.some((report) => report.status === 'fail')
+    ? 'fail'
+    : 'pass';
+  setExitCode(status);
+  return {
+    status,
+    reports: parts.reports,
+    ...(parts.inactivePriceLists.length > 0 ? { inactivePriceLists: parts.inactivePriceLists } : {}),
+    ...(parts.failIdsFile ? { failIdsFile: parts.failIdsFile } : {}),
+  };
 }
