@@ -1,113 +1,92 @@
-## Contributing
+# Contributing Guide For `plugin-troubleshoot`
 
-1. Please read our [Code of Conduct](CODE_OF_CONDUCT.md).
-1. Please create a new issue [here](https://github.com/forcedotcom/cli/issues) before starting any work so that we can also offer suggestions or let you know if there is already an effort in progress.
-1. Fork this repository (external contributors) or branch off `main` (committers).
-1. [Build the plugin locally](README.md#build).
-1. Create a topic branch based on `main`. This is recommended but not required if contributing using a fork.
-1. Edit the code in your fork/branch.
-1. Write appropriate tests for your changes. Try to achieve at least 95% code coverage on any new code. No pull request will be accepted without associated tests.
-1. Sign the Salesforce [CLA](#cla).
-1. The CLI team will review your pull request and provide feedback.
+This page lists the operational governance model of this project, as well as the recommendations and requirements for how to best contribute to `plugin-troubleshoot`. We strive to obey these as best as possible. As always, thanks for contributing – we hope these guidelines make it easier and shed some light on our approach and processes.
 
-### One-Time Setup
+# Governance Model
 
-1. Install [Node.js](https://nodejs.org). Use the version specified in the `engines` field of package.json. If you work with multiple Node versions, consider using [nvm](https://github.com/nvm-sh/nvm).
-1. Install [Yarn v1](https://classic.yarnpkg.com): `npm install --global yarn`. npm is only used to install Yarn. This repo installs and builds with Yarn, the same as [plugin-data](https://github.com/salesforcecli/plugin-data).
-1. Configure [git commit signing](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification).
+## Community Based
 
-### CLA
+The intent and goal of open sourcing this project is to increase the contributor and user base. The governance model is one where new project leads (`admins`) will be added to the project based on their contributions and efforts, a so-called "do-acracy" or "meritocracy" similar to that used by all Apache Software Foundation projects.
 
-External contributors are required to sign a Contributor License
-Agreement. You can do so by going to https://cla.salesforce.com/sign-cla.
+# Getting started
 
-## Branches
+### Issues, requests & ideas
 
-- We work in branches off of `main`.
-- Our release (aka. _production_) branch is `main`.
-- Our work happens in _topic_ branches (feature and/or bug-fix).
-  - Feature as well as bug-fix branches are based on `main`
-  - Branches _should_ be kept up-to-date using `rebase`
+Use GitHub Issues page to submit issues, enhancement requests and discuss ideas.
 
-## Pull Requests
+### Bug Reports and Fixes
 
-- Develop features and bug fixes in _topic_ branches off main, or forks.
-- _Topic_ branches can live in forks (external contributors) or within this repository (internal contributors).
-  - When creating _topic_ branches in this repository please prefix with `<initials>/`. For example: `mb/refactor-tests`.
-- Use [conventional commits](https://www.conventionalcommits.org/en/v1.0.0/#summary) to drive semver versioning. Examples:
-  - `chore: my chore message` --> No release
-  - `fix: my fix message` --> Patch release
-  - `feat: my feat message` --> Minor release
-- PRs will be reviewed and merged by the CLI team.
+- If you find a bug, please search for it in the [Issues](https://github.com/salesforcecli/plugin-troubleshoot/issues), and if it isn't already tracked,
+  [create a new issue](https://github.com/salesforcecli/plugin-troubleshoot/issues/new). Fill out the "Bug Report" section of the issue template. Even if an Issue is closed, feel free to comment and add details, it will still
+  be reviewed.
+- Issues that have already been identified as a bug (note: able to reproduce) will be labelled `bug`.
+- If you'd like to submit a fix for a bug, [send a Pull Request](#creating-a-pull-request) and mention the Issue number.
+- Include tests that isolate the bug and verifies that it was fixed.
 
-## Testing
+### New Features
 
-Every change needs tests. Unit tests and the large-volume tests use Mocha. NUTs use the [cli-plugins-testkit](https://github.com/salesforcecli/cli-plugins-testkit).
+- If you'd like to add new functionality to this project, describe the problem you want to solve in a [new Issue](https://github.com/salesforcecli/plugin-troubleshoot/issues/new).
+- Issues that have been identified as a feature request will be labelled `enhancement`.
+- If you'd like to implement the new feature, please wait for feedback from the project
+  maintainers before spending too much time writing the code. In some cases, `enhancement`s may
+  not align well with the project objectives at the time.
 
-```bash
-yarn test:only    # unit tests, including the 100,000 and 1,000,000 row mocks
-yarn test         # unit tests, lint, JSON schema compare, command reference, and the command snapshot
-yarn test:nuts    # help-level NUTs; these talk to a dev hub when a test needs an org
-yarn lint
-yarn format
-yarn check:types
-yarn check:soql
-yarn check:org-writes
-```
+### Tests, Documentation, Miscellaneous
 
-`yarn test:only` is the fast loop. `yarn test` is what the pre-push hook runs, together with `yarn build` and `yarn check:dead-code`.
+- If you'd like to improve the tests, you want to make the documentation clearer, you have an
+  alternative implementation of something that may have advantages over the way it's currently
+  done, or you have any other change, we would be happy to hear about it!
+- If it's a trivial change, go ahead and [send a Pull Request](#creating-a-pull-request) with the changes you have in mind.
+- If not, [open an Issue](https://github.com/salesforcecli/plugin-troubleshoot/issues/new) to discuss the idea first.
 
-Large-volume tests live in `behavior.test.ts` under each command and in `test/commands/troubleshoot/industries-cpq/check-compiled-data.test.ts`. `test/helpers/mock-org.ts` generates the rows and the fake bulk connection. There is no separate load-test script and no org call. The mocks currently cover:
+If you're new to our project and looking for some way to make your first contribution, look for
+Issues labelled `good first contribution`.
 
-- the shared bulk runner, for 100,000 and 1,000,000 streamed rows
-- `check-catalog` attribute-assignment results and the catalog table
-- `check-cart` asset-bundle `IN` lists and the cart table
-- `check-compiled-data` rule-id `IN` lists and the fail-ids file, which keeps every id while the terminal prints at most 100
+# Contribution Checklist
 
-They do not generate a large result for every SOQL statement in every check. A new check that chunks an `IN` list, streams a bulk query, or prints one line per record needs its own case in that command's `behavior.test.ts`.
+- [x] Clean, simple, well styled code
+- [x] Commits should be atomic and messages must be descriptive. Related issues should be mentioned by Issue number.
+- [x] Comments
+  - Module-level & function-level comments.
+  - Comments on complex blocks of code or algorithms (include references to sources).
+- [x] Tests
+  - The test suite, if provided, must be complete and pass
+  - Increase code coverage, not versa.
+  - Use any of our testkits that contains a bunch of testing facilities you would need. For example: `import com.salesforce.op.test._` and borrow inspiration from existing tests.
+- [x] Dependencies
+  - Minimize number of dependencies.
+  - Prefer Apache 2.0, BSD3, MIT, ISC and MPL licenses.
+- [x] Reviews
+  - Changes must be approved via peer code review
 
-Query failures covered for each command are SOQL (`MALFORMED_QUERY`), Apex (`CANNOT_INSERT_UPDATE_ACTIVATE_ENTITY`), timeout (`ETIMEDOUT`, retried three times by the bulk runner), and authentication (`INVALID_SESSION_ID`, not retried).
+# Creating a Pull Request
 
-## Messages and schemas
+1. **Ensure the bug/feature was not already reported** by searching on GitHub under Issues. If none exists, create a new issue so that other contributors can keep track of what you are trying to add/fix and offer suggestions (or let you know if there is already an effort in progress).
+2. **Clone** the forked repo to your machine.
+3. **Create** a new branch to contain your work (e.g. `git br fix-issue-11`)
+4. **Commit** changes to your own branch.
+5. **Push** your work back up to your fork. (e.g. `git push fix-issue-11`)
+6. **Submit** a Pull Request against the `main` branch and refer to the issue(s) you are fixing. Try not to pollute your pull request with unintended changes. Keep it simple and small.
+7. **Sign** the Salesforce CLA (you will be prompted to do so when submitting the Pull Request)
 
-When a command's flags, help text, or `run()` return type change:
+> **NOTE**: Be sure to [sync your fork](https://help.github.com/articles/syncing-a-fork/) before making a pull request.
 
-1. Update `messages/troubleshoot.industries-cpq.<command>.md`. Required headings are `summary`, `description`, `examples`, and `flags.<flag-name>.summary`.
-2. Keep `oclif.topics` in `package.json` in sync for `troubleshoot` and `industries-cpq`.
-3. Regenerate the schema and the command list in the README, then confirm the schema matches:
+# Contributor License Agreement ("CLA")
 
-```bash
-./bin/dev.js schema:generate
-./bin/dev.js schema:compare
-yarn oclif readme
-```
+In order to accept your pull request, we need you to submit a CLA. You only need
+to do this once to work on any of Salesforce's open source projects.
 
-`yarn test` runs `schema:compare` and `snapshot:compare`. A renamed command also updates `command-snapshot.json`. Delete the message file and the schema when the command file is deleted.
+Complete your CLA here: <https://cla.salesforce.com/sign-cla>
 
-## Hooks
+# Issues
 
-`yarn` installs the hooks through `prepare`.
+We use GitHub issues to track public bugs. Please ensure your description is
+clear and has sufficient instructions to be able to reproduce the issue.
 
-- **pre-commit:** `yarn lint`, `yarn pretty-quick --staged`, `yarn check:types`, `yarn check:soql`, `yarn check:org-writes`
-- **commit-msg:** `yarn commitlint --edit` (conventional commits)
-- **pre-push:** `yarn build`, `yarn test`, `yarn check:dead-code`
+# Code of Conduct
 
-`pretty-quick` and `commitlint` are installed with `@salesforce/dev-scripts`. They are not direct dependencies in `package.json`.
+Please follow our [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## Debugging
+# License
 
-Refer to the [Salesforce CLI Plugin Developer Guide](https://developer.salesforce.com/docs/platform/salesforce-cli-plugin/guide/debug-plugin.html) for debugging tips.
-
-## Useful Yarn Commands
-
-- `yarn build` — compile TypeScript and lint
-- `yarn compile` — compile TypeScript to `lib/`
-- `yarn test:only` — unit tests, including the mocked large-volume tests
-- `yarn test` — unit tests plus lint, schema compare, command reference, and the command snapshot
-- `yarn test:nuts` — NUTs
-- `yarn lint` — ESLint on `src` and `test`
-- `yarn format` — Prettier
-- `yarn check:types` — `tsc --noEmit` for `src` and `test`
-- `yarn check:soql` — SOQL string checks in `scripts/check-soql-escape.mjs`
-- `yarn check:org-writes` — rejects org create, update, delete, request, Apex, and Metadata API calls in `src`
-- `yarn check:dead-code` — knip
+By contributing your code, you agree to license your contribution under the terms of our project [LICENSE](LICENSE.txt) and to sign the [Salesforce CLA](https://cla.salesforce.com/sign-cla)
