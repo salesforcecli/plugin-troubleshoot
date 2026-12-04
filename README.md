@@ -57,10 +57,9 @@ sf plugins
 The validations for these commands are in [VALIDATIONS.md](VALIDATIONS.md).
 
 <!-- commands -->
-
-- [`sf troubleshoot industries-cpq check-cart`](#sf-troubleshoot-industries-cpq-check-cart)
-- [`sf troubleshoot industries-cpq check-catalog`](#sf-troubleshoot-industries-cpq-check-catalog)
-- [`sf troubleshoot industries-cpq check-compiled-data`](#sf-troubleshoot-industries-cpq-check-compiled-data)
+* [`sf troubleshoot industries-cpq check-cart`](#sf-troubleshoot-industries-cpq-check-cart)
+* [`sf troubleshoot industries-cpq check-catalog`](#sf-troubleshoot-industries-cpq-check-catalog)
+* [`sf troubleshoot industries-cpq check-compiled-data`](#sf-troubleshoot-industries-cpq-check-compiled-data)
 
 ## `sf troubleshoot industries-cpq check-cart`
 
@@ -74,8 +73,7 @@ USAGE
 FLAGS
   -o, --target-org=<value>   (required) Username or alias of the target org. Not required if the `target-org`
                              configuration variable is already set.
-      --api-version=<value>  API version for requests to the org. When omitted, the configured org-api-version is used,
-                             or the org's maximum version.
+      --api-version=<value>  Override the api version used for api requests made by this command
       --cart-id=<value>      (required) Order (801), Quote (0Q0), or Opportunity (006) cart. The prefix selects the
                              record checks. Asset checks use the root asset bundle linked from the cart line items.
       --namespace=<value>    [default: vlocity_cmt] Package namespace for CPQ custom objects and fields. When omitted,
@@ -91,8 +89,8 @@ DESCRIPTION
   Diagnose CPQ asset, cart, and pricing configuration.
 
   Each object prints as one table with Validation and Result columns. Result is PASS, FAIL, or WARN. --cart-id is an
-  Order, Quote, or Opportunity id. The id prefix selects that record's checks. Asset checks use the root
-  asset bundle linked from the cart line items, not every asset on the account. For every validation, see
+  Order, Quote, or Opportunity id. The id prefix selects that record's checks. Asset checks use the root asset bundle
+  linked from the cart line items, not every asset on the account. For every validation, see
   https://github.com/salesforcecli/plugin-troubleshoot/blob/main/VALIDATIONS.md.
 
   The terminal lists at most 100 ids or related lines for each check, then + <count> more. Every failure id from the run
@@ -122,7 +120,7 @@ EXAMPLES
       my-org
 ```
 
-_See code: [src/commands/troubleshoot/industries-cpq/check-cart.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/v1.0.0/src/commands/troubleshoot/industries-cpq/check-cart.ts)_
+_See code: [src/commands/troubleshoot/industries-cpq/check-cart.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/0.1.0/src/commands/troubleshoot/industries-cpq/check-cart.ts)_
 
 ## `sf troubleshoot industries-cpq check-catalog`
 
@@ -136,8 +134,7 @@ USAGE
 FLAGS
   -o, --target-org=<value>   (required) Username or alias of the target org. Not required if the `target-org`
                              configuration variable is already set.
-      --api-version=<value>  API version for requests to the org. When omitted, the configured org-api-version is used,
-                             or the org's maximum version.
+      --api-version=<value>  Override the api version used for api requests made by this command
       --namespace=<value>    [default: vlocity_cmt] Package namespace for CPQ custom objects and fields. When omitted,
                              vlocity_cmt is used.
       --output-dir=<value>   Existing directory where the file of failure ids is written. When omitted, no file is
@@ -155,8 +152,8 @@ DESCRIPTION
   https://github.com/salesforcecli/plugin-troubleshoot/blob/main/VALIDATIONS.md.
 
   The terminal lists at most 100 ids or related lines for each check, then + <count> more. Every failure id from the run
-  is written to `check-catalog_fail-ids_<dd-mm-yyyy-hh-mm-ss>.txt` in the directory passed with --output-dir. When the flag
-  is omitted, no file is written.
+  is written to `check-catalog_fail-ids_<dd-mm-yyyy-hh-mm-ss>.txt` in the directory passed with --output-dir. When the
+  flag is omitted, no file is written.
 
 EXAMPLES
   Run the catalog checks:
@@ -172,7 +169,7 @@ EXAMPLES
     $ sf troubleshoot industries-cpq check-catalog --namespace vlocity_cmt --target-org my-org
 ```
 
-_See code: [src/commands/troubleshoot/industries-cpq/check-catalog.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/v1.0.0/src/commands/troubleshoot/industries-cpq/check-catalog.ts)_
+_See code: [src/commands/troubleshoot/industries-cpq/check-catalog.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/0.1.0/src/commands/troubleshoot/industries-cpq/check-catalog.ts)_
 
 ## `sf troubleshoot industries-cpq check-compiled-data`
 
@@ -186,8 +183,7 @@ USAGE
 FLAGS
   -o, --target-org=<value>     (required) Username or alias of the target org. Not required if the `target-org`
                                configuration variable is already set.
-      --api-version=<value>    API version for requests to the org. When omitted, the configured org-api-version is
-                               used, or the org's maximum version.
+      --api-version=<value>    Override the api version used for api requests made by this command
       --namespace=<value>      [default: vlocity_cmt] Package namespace for CPQ custom objects and fields. When omitted,
                                vlocity_cmt is used.
       --output-dir=<value>     Existing directory where the file of failure ids is written. When omitted, no file is
@@ -242,8 +238,7 @@ EXAMPLES
     $ sf troubleshoot industries-cpq check-compiled-data --namespace vlocity_cmt --target-org my-org
 ```
 
-_See code: [src/commands/troubleshoot/industries-cpq/check-compiled-data.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/v1.0.0/src/commands/troubleshoot/industries-cpq/check-compiled-data.ts)_
-
+_See code: [src/commands/troubleshoot/industries-cpq/check-compiled-data.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/0.1.0/src/commands/troubleshoot/industries-cpq/check-compiled-data.ts)_
 <!-- commandsstop -->
 
 The compiled-cache validations are in [VALIDATIONS.md](VALIDATIONS.md#compiled-cache-checks).
