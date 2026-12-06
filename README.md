@@ -120,7 +120,7 @@ EXAMPLES
       my-org
 ```
 
-_See code: [src/commands/troubleshoot/industries-cpq/check-cart.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/0.1.0/src/commands/troubleshoot/industries-cpq/check-cart.ts)_
+_See code: [src/commands/troubleshoot/industries-cpq/check-cart.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/1.0.2/src/commands/troubleshoot/industries-cpq/check-cart.ts)_
 
 ## `sf troubleshoot industries-cpq check-catalog`
 
@@ -169,7 +169,7 @@ EXAMPLES
     $ sf troubleshoot industries-cpq check-catalog --namespace vlocity_cmt --target-org my-org
 ```
 
-_See code: [src/commands/troubleshoot/industries-cpq/check-catalog.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/0.1.0/src/commands/troubleshoot/industries-cpq/check-catalog.ts)_
+_See code: [src/commands/troubleshoot/industries-cpq/check-catalog.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/1.0.2/src/commands/troubleshoot/industries-cpq/check-catalog.ts)_
 
 ## `sf troubleshoot industries-cpq check-compiled-data`
 
@@ -238,7 +238,7 @@ EXAMPLES
     $ sf troubleshoot industries-cpq check-compiled-data --namespace vlocity_cmt --target-org my-org
 ```
 
-_See code: [src/commands/troubleshoot/industries-cpq/check-compiled-data.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/0.1.0/src/commands/troubleshoot/industries-cpq/check-compiled-data.ts)_
+_See code: [src/commands/troubleshoot/industries-cpq/check-compiled-data.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/1.0.2/src/commands/troubleshoot/industries-cpq/check-compiled-data.ts)_
 <!-- commandsstop -->
 
 The compiled-cache validations are in [VALIDATIONS.md](VALIDATIONS.md#compiled-cache-checks).
