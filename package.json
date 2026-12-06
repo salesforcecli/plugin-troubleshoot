@@ -12,7 +12,7 @@
   },
   "devDependencies": {
     "@oclif/plugin-command-snapshot": "^6.0.6",
-    "@oclif/plugin-help": "^7.0.0",
+    "@oclif/plugin-help": "^7.0.10",
     "@salesforce/cli-plugins-testkit": "^5.3.76",
     "@salesforce/dev-scripts": "^15.0.0",
     "@salesforce/plugin-command-reference": "^3.1.151",
@@ -21,7 +21,7 @@
     "@types/node": "^22",
     "@types/sinon": "^10.0.20",
     "ajv": "^8.20.0",
-    "eslint": "^10.13.0",
+    "eslint": "^10.16.0",
     "eslint-config-salesforce-typescript": "^7.0.6",
     "eslint-plugin-security": "^4.2.1",
     "eslint-plugin-sf-plugin": "^3.0.4",
