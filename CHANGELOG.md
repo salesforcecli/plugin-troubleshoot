@@ -1,3 +1,5 @@
+## [1.0.4](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.3...1.0.4) (2026-12-09)
+
 ## [1.0.3](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.2...1.0.3) (2026-12-09)
 
 ### Bug Fixes
