@@ -1,3 +1,9 @@
+## [1.0.3](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.2...1.0.3) (2026-12-09)
+
+### Bug Fixes
+
+- fixed VALIDATIONS.mkd and synced yarn.lock ([#21](https://github.com/salesforcecli/plugin-troubleshoot/issues/21)) ([a6b1bc3](https://github.com/salesforcecli/plugin-troubleshoot/commit/a6b1bc37593d2245e9e16cad2c2d2d82b36a2e61))
+
 ## [1.0.2](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.1...1.0.2) (2026-12-06)
 
 ### Bug Fixes
