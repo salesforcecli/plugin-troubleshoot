@@ -1245,10 +1245,10 @@
     "@nodelib/fs.scandir" "2.1.5"
     fastq "^1.6.0"
 
-"@oclif/core@^5.0.0", "@oclif/core@^5.1.12", "@oclif/core@^5.1.14", "@oclif/core@^5.1.15", "@oclif/core@^5.1.9":
-  version "5.1.17"
-  resolved "https://registry.yarnpkg.com/@oclif/core/-/core-5.1.17.tgz#0adf294475ac7587d6ee26cd42215771abb731f4"
-  integrity sha512-1uljF/F9RWNe1ZM+KKTUzIGmLmfhrfMFw39ZV6OFKKGRIil9HavTlbknhyOw63lGWxdwgEnlcVJlJqF/g9CJ0Q==
+"@oclif/core@^5.0.0", "@oclif/core@^5.1.14", "@oclif/core@^5.1.15", "@oclif/core@^5.1.17", "@oclif/core@^5.1.9":
+  version "5.1.18"
+  resolved "https://registry.yarnpkg.com/@oclif/core/-/core-5.1.18.tgz#808caf87e5d8feacf4aa239351ef6a1cd5031c35"
+  integrity sha512-+xOC24L+EkmOD6dag7+8YVwg3gBZMLwGfy5AvUB8u3tCyAy1y4oeg0xRczAHbNHeLdGLhmQNnDX5oBP6a7UHKg==
   dependencies:
     ansi-escapes "^4.3.2"
     ansis "^3.17.0"
@@ -1284,12 +1284,12 @@
     semver "^7.8.6"
     ts-json-schema-generator "^2.9.0"
 
-"@oclif/plugin-help@^7.0.0", "@oclif/plugin-help@^7.0.10":
-  version "7.0.10"
-  resolved "https://registry.yarnpkg.com/@oclif/plugin-help/-/plugin-help-7.0.10.tgz#a346cb3281e00fc5fe1d0c0c7172b37b441d0dad"
-  integrity sha512-MinKzVlVMkggwECYLxZ4ppl/Yb8lm1Ge1In7FU/yuA1LyEXrE3pT1d2LT+3nZfhklo25qO4hczJykEMM4C5/Vw==
+"@oclif/plugin-help@^7.0.0", "@oclif/plugin-help@^7.0.13":
+  version "7.0.13"
+  resolved "https://registry.yarnpkg.com/@oclif/plugin-help/-/plugin-help-7.0.13.tgz#acff6e2137ba23c6697690bea9d7a1d412f8a0b9"
+  integrity sha512-JhT03ovbzGfQ+E/v75MDToDQHJxr6aFXxy8z9BGxaaBGg8v/YCT3peg+XQkvuf3InMaugGqq5vxxXx8V6zE0BA==
   dependencies:
-    "@oclif/core" "^5.1.12"
+    "@oclif/core" "^5.1.17"
 
 "@oclif/plugin-not-found@^4.0.0":
   version "4.0.0"
@@ -5232,7 +5232,7 @@ min-indent@^1.0.0:
   resolved "https://registry.yarnpkg.com/min-indent/-/min-indent-1.0.1.tgz#a63f681673b30571fbe8bc25686ae746eefa9869"
   integrity sha512-I9jwMn07Sy/IwOj3zVkVik2JTvgpaykDZEigL6Rx6N9LbMywwUSMtxET+7lVoDLLd3O3IXwJwvuuns8UB/HeAg==
 
-minimatch@^10.2.2, minimatch@^10.2.5, minimatch@^11.0.10, minimatch@^11.0.8:
+minimatch@^10.2.2, minimatch@^10.2.5, minimatch@^11.0.1, minimatch@^11.0.10, minimatch@^11.0.8:
   version "11.0.12"
   resolved "https://registry.yarnpkg.com/minimatch/-/minimatch-11.0.12.tgz#39457022d518aa122861b4506288d7b26ea63eaa"
   integrity sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg==
