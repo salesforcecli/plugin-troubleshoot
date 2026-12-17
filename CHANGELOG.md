@@ -1,3 +1,9 @@
+## [1.0.6](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.5...1.0.6) (2026-12-17)
+
+### Bug Fixes
+
+- **deps:** bump @salesforce/core from 9.6.0 to 9.6.6 ([#24](https://github.com/salesforcecli/plugin-troubleshoot/issues/24)) ([d4eeed0](https://github.com/salesforcecli/plugin-troubleshoot/commit/d4eeed07d24de6e7e98cc49137018b0fb95d6bf1))
+
 ## [1.0.5](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.4...1.0.5) (2026-12-11)
 
 ## [1.0.4](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.3...1.0.4) (2026-12-09)
