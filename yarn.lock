@@ -1554,14 +1554,14 @@
     "@pnpm/network.ca-file" "^1.0.1"
     config-chain "^1.1.11"
 
-"@salesforce/cli-plugins-testkit@^5.3.76":
-  version "5.3.76"
-  resolved "https://registry.yarnpkg.com/@salesforce/cli-plugins-testkit/-/cli-plugins-testkit-5.3.76.tgz#477b4ecef39ef3fcae15fdfb14538b04866fa4ad"
-  integrity sha512-k26GUR6mJZBSYM2zLE7c8zF5051zdQIkc+xf/089VDvpqh663TNatNAMJ+K+AJeTbDEBmRmRydCXuhRoRMnk/w==
+"@salesforce/cli-plugins-testkit@^5.3.100":
+  version "5.3.100"
+  resolved "https://registry.yarnpkg.com/@salesforce/cli-plugins-testkit/-/cli-plugins-testkit-5.3.100.tgz#354bd24b0f48ec32837fafa84286d882c1acafd8"
+  integrity sha512-rbn6FF+9Hq2u6uC2Iu5LBH9PlwGkE8BvHt41+CNiRCkPECQkW9wlTsN6/zpITwNVVEDa7nXRVCHTd8BgwgUIEw==
   dependencies:
-    "@salesforce/core" "^9.3.0"
-    "@salesforce/kit" "^4.0.1"
-    "@salesforce/ts-types" "^3.2.2"
+    "@salesforce/core" "^9.6.6"
+    "@salesforce/kit" "^4.0.12"
+    "@salesforce/ts-types" "^3.2.4"
     "@types/shelljs" "^0.10.0"
     debug "^4.4.3"
     jszip "^3.10.2"
@@ -1595,7 +1595,7 @@
     ts-retry-promise "^0.8.1"
     zod "^4.1.12"
 
-"@salesforce/core@^9.1.10", "@salesforce/core@^9.3.0", "@salesforce/core@^9.4.1", "@salesforce/core@^9.6.6":
+"@salesforce/core@^9.1.10", "@salesforce/core@^9.4.1", "@salesforce/core@^9.6.6":
   version "9.6.6"
   resolved "https://registry.yarnpkg.com/@salesforce/core/-/core-9.6.6.tgz#9e5f81f1289af9ac061b131f8583aceaa30b3072"
   integrity sha512-sK9cyoiWzAujCZN95EbUmTvNW05cZW6HeOJA+BNUx5J5ilnD8e9AM/LeTiApepcg0PmL7KAzMfHMYGgijsnBYQ==
@@ -1668,10 +1668,10 @@
   dependencies:
     "@salesforce/ts-types" "^2.0.12"
 
-"@salesforce/kit@^4.0.0", "@salesforce/kit@^4.0.1", "@salesforce/kit@^4.0.8":
-  version "4.0.10"
-  resolved "https://registry.yarnpkg.com/@salesforce/kit/-/kit-4.0.10.tgz#1d85a4d6733f1e2edc0b7aa158117716dab92a5f"
-  integrity sha512-LXCswafab7AYmpaEvjHmpI3Ueg4dk9c/vFfHSEenVyx/dF1ABlxmf8kpVyox6iRBBh3RvM5/LkQMtXUv7iSd7w==
+"@salesforce/kit@^4.0.0", "@salesforce/kit@^4.0.12", "@salesforce/kit@^4.0.8":
+  version "4.0.12"
+  resolved "https://registry.yarnpkg.com/@salesforce/kit/-/kit-4.0.12.tgz#76504929b3d92e7c583990a0e8d597155c833160"
+  integrity sha512-ffGwY7wznLNh0L6y4e4OE1ed2n2sA9lRKqGsdUlY6fo05XIMlXXl0IT6XH5fwP9SIRhV3j9zTF4mdyABZ/Pv9A==
   dependencies:
     "@salesforce/ts-types" "^3.2.4"
 
@@ -5232,7 +5232,7 @@ min-indent@^1.0.0:
   resolved "https://registry.yarnpkg.com/min-indent/-/min-indent-1.0.1.tgz#a63f681673b30571fbe8bc25686ae746eefa9869"
   integrity sha512-I9jwMn07Sy/IwOj3zVkVik2JTvgpaykDZEigL6Rx6N9LbMywwUSMtxET+7lVoDLLd3O3IXwJwvuuns8UB/HeAg==
 
-minimatch@^10.2.2, minimatch@^10.2.5, minimatch@^11.0.10, minimatch@^11.0.8:
+minimatch@^10.2.2, minimatch@^10.2.5, minimatch@^11.0.1, minimatch@^11.0.10, minimatch@^11.0.8:
   version "11.0.12"
   resolved "https://registry.yarnpkg.com/minimatch/-/minimatch-11.0.12.tgz#39457022d518aa122861b4506288d7b26ea63eaa"
   integrity sha512-dGyog28vhmnAFXZovYZ1g2HRZoWBXiVSkNSttBGkPU/1u33JN7ZX/iY+xsXbrDcTkkFfeG9kLrJ89IuHZvoxRg==
