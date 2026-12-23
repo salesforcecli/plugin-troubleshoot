@@ -1,3 +1,11 @@
+## [1.0.7](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.6...1.0.7) (2026-12-23)
+
+### Bug Fixes
+
+- **deps:** bump @salesforce/sf-plugins-core from 13.0.9 to 13.0.15 ([#30](https://github.com/salesforcecli/plugin-troubleshoot/issues/30)) ([741cf10](https://github.com/salesforcecli/plugin-troubleshoot/commit/741cf10388838a9f03372038572e244c4f226602))
+- **deps:** bump http-cache-semantics from 4.1.1 to 4.3.0 ([#32](https://github.com/salesforcecli/plugin-troubleshoot/issues/32)) ([b445061](https://github.com/salesforcecli/plugin-troubleshoot/commit/b445061284daab02260c808779eb1870334eb540))
+- **deps:** bump semver from 5.7.2 to 5.7.3 ([#27](https://github.com/salesforcecli/plugin-troubleshoot/issues/27)) ([b999d1d](https://github.com/salesforcecli/plugin-troubleshoot/commit/b999d1d9426bc39cb0c62f32e610e6839e30d862))
+
 ## [1.0.6](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.5...1.0.6) (2026-12-17)
 
 ### Bug Fixes
