@@ -1,3 +1,9 @@
+## [1.0.9](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.8...1.0.9) (2026-12-23)
+
+### Bug Fixes
+
+- @W-25282868@ added severity, impact and remediations for the cpq commands ([#33](https://github.com/salesforcecli/plugin-troubleshoot/issues/33)) ([8500fb0](https://github.com/salesforcecli/plugin-troubleshoot/commit/8500fb003a50b8e564ed9930dd3d9a4635a9a9fc))
+
 ## [1.0.8](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.6...1.0.8) (2026-12-23)
 
 ### Bug Fixes
