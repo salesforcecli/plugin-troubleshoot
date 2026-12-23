@@ -108,7 +108,7 @@ EXAMPLES
     $ sf troubleshoot industries-cpq check-cart --cart-id 006000000000001 --target-org my-org
 ```
 
-_See code: [src/commands/troubleshoot/industries-cpq/check-cart.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/v1.0.9/src/commands/troubleshoot/industries-cpq/check-cart.ts)_
+_See code: [src/commands/troubleshoot/industries-cpq/check-cart.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/1.0.10/src/commands/troubleshoot/industries-cpq/check-cart.ts)_
 
 ## `sf troubleshoot industries-cpq check-catalog`
 
@@ -143,7 +143,7 @@ EXAMPLES
     $ sf troubleshoot industries-cpq check-catalog --target-org my-org
 ```
 
-_See code: [src/commands/troubleshoot/industries-cpq/check-catalog.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/v1.0.9/src/commands/troubleshoot/industries-cpq/check-catalog.ts)_
+_See code: [src/commands/troubleshoot/industries-cpq/check-catalog.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/1.0.10/src/commands/troubleshoot/industries-cpq/check-catalog.ts)_
 
 ## `sf troubleshoot industries-cpq check-compiled-data`
 
@@ -189,5 +189,5 @@ EXAMPLES
     $ sf troubleshoot industries-cpq check-compiled-data --target-org my-org
 ```
 
-_See code: [src/commands/troubleshoot/industries-cpq/check-compiled-data.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/v1.0.9/src/commands/troubleshoot/industries-cpq/check-compiled-data.ts)_
+_See code: [src/commands/troubleshoot/industries-cpq/check-compiled-data.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/1.0.10/src/commands/troubleshoot/industries-cpq/check-compiled-data.ts)_
 <!-- commandsstop -->

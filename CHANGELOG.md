@@ -1,3 +1,9 @@
+## [1.0.10](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.9...1.0.10) (2026-12-23)
+
+### Bug Fixes
+
+- @W-25282868@ fixed vulnerabilities, updated docs ([#34](https://github.com/salesforcecli/plugin-troubleshoot/issues/34)) ([b09eae6](https://github.com/salesforcecli/plugin-troubleshoot/commit/b09eae6edcbc320bc9682bf4bbba41dd8ed414e4))
+
 ## [1.0.9](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.8...1.0.9) (2026-12-23)
 
 ### Bug Fixes
