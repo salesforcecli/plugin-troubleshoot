@@ -49,3 +49,4 @@ node_modules
 .idea
 .cursor
 *_fail-ids_*.txt
+*_report_*.html

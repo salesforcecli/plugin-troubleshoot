@@ -158,6 +158,10 @@ export type QueryLogEntry = {
   step: string | null;
   validation: string;
   reads: string;
+  /** True when the key list already read at setup was searched for this cache type, so no query ran. */
+  lookup?: boolean;
+  /** True when the cache type was not compared because the database has no records to compare. */
+  skipped?: boolean;
 };
 
 type LogScope = {
@@ -354,6 +358,26 @@ type ProcedureFact = {
 
 type CacheIndex = Map<string, Map<string, number[]>>;
 
+/** The cache index of one run, which reports each cache type a compile job looks up. */
+class ObservedIndex extends Map<string, Map<string, number[]>> {
+  /**
+   * Copy the index and call back whenever a cache type is searched.
+   *
+   * @param source Cache index read at setup
+   * @param onLookup Called with the cache type each time it is searched
+   *
+   */
+  public constructor(source: CacheIndex, private readonly onLookup: (typeName: string) => void) {
+    super(source);
+  }
+
+  /** Report the cache type that is being searched, then return its keys. */
+  public override get(typeName: string): Map<string, number[]> | undefined {
+    this.onLookup(typeName);
+    return super.get(typeName);
+  }
+}
+
 type LoadedPayload = {
   snapshotId: number;
   /** Raw text. Kept only when the caller asked for it, because it doubles the memory of a large payload. */
@@ -419,6 +443,7 @@ export async function validateCompiledData(
   const stale: string[] = [];
   const allowed = new Set(active);
   const largestInfo = snapshots.find((snapshot) => snapshot.snapshotId === formatDecimal(largest ?? NaN));
+  const looked = new Set<string>();
   const ctx: CheckContext = {
     query,
     now,
@@ -427,7 +452,12 @@ export async function validateCompiledData(
     active,
     allowed,
     largest,
-    index,
+    index: new ObservedIndex(index, (typeName) => {
+      const { job, step } = ctx.scope;
+      if (job === null || looked.has(`${job}\n${typeName}`)) return;
+      looked.add(`${job}\n${typeName}`);
+      options.log?.({ job, step, validation: typeName, reads: typeName, lookup: true });
+    }),
     family,
     selected,
     unreadable,
@@ -1379,6 +1409,7 @@ async function comparePromotions(ctx: CheckContext): Promise<{
     noteHit(ctx, id, snapshotId);
     found.add(id);
   }
+  if (source.size === 0) skipCompare(ctx, PROMO, PROMO_CART);
   return {
     eligibleIds: source,
     foundIds: found,
@@ -1416,6 +1447,7 @@ async function comparePromotionItems(ctx: CheckContext, promotionIds: Set<string
   const found = new Set<string>();
   const excluded: ExcludedId[] = [];
   if (promotionIds.size === 0) {
+    skipCompare(ctx, PROMO_ITEM);
     return tally(
       'Promotion items',
       field('PromotionItem__c'),
@@ -1450,6 +1482,7 @@ async function comparePromotionItems(ctx: CheckContext, promotionIds: Set<string
     noteHit(ctx, hit.key, hit.snapshot);
     found.add(id);
   }
+  if (source.size === 0) skipCompare(ctx, PROMO_ITEM);
   return tally(
     'Promotion items',
     field('PromotionItem__c'),
@@ -1536,6 +1569,7 @@ async function compareContext(
       found.add(id);
     }
   }
+  if (source.size === 0) skipCompare(ctx, CONTEXT);
   const dimensions = await compareDimensions(ctx, found);
   return {
     rules: tally('Context rules', field('Rule__c'), 'Context', 'price-list', source, found, [], ctx.scopeLabel),
@@ -1549,6 +1583,7 @@ async function compareDimensions(ctx: CheckContext, ruleIds: Set<string>): Promi
   const source = new Set<string>();
   const found = new Set<string>();
   if (ruleIds.size === 0) {
+    skipCompare(ctx, CONTEXT_DIM);
     return tally(
       'Context dimensions',
       field('ContextDimension__c'),
@@ -1568,6 +1603,7 @@ async function compareDimensions(ctx: CheckContext, ruleIds: Set<string>): Promi
   const refs = new Set<string>();
   for (const payload of payloads.values()) collectDimensionRefs(payload.value, refs);
   if (refs.size === 0) {
+    skipCompare(ctx, CONTEXT_DIM);
     return tally(
       'Context dimensions',
       field('ContextDimension__c'),
@@ -1620,7 +1656,10 @@ async function compareProcedures(
   const found = new Set<string>();
   const filterSource = new Set<string>();
   const filterFound = new Set<string>();
-  if (groupKeys.size === 0) return procedureCounts(ctx, new Set(), found, [], filterSource, filterFound);
+  if (groupKeys.size === 0) {
+    skipCompare(ctx, ADVANCED);
+    return procedureCounts(ctx, new Set(), found, [], filterSource, filterFound);
+  }
   const classified = classifyProcedures(await loadProcedureRows(ctx, groupKeys), await attributeOwnedProcedures(ctx));
   const byGroup = new Map<string, ProcedureFact[]>();
   for (const procedure of classified.procedures) {
@@ -1628,6 +1667,7 @@ async function compareProcedures(
     group.push(procedure);
     byGroup.set(procedure.groupKey, group);
   }
+  if (byGroup.size === 0) skipCompare(ctx, ADVANCED);
   await matchProcedureGroups(ctx, byGroup, found, filterSource, filterFound);
   for (const procedure of classified.procedures) {
     if (found.has(procedure.id) || procedure.filterId === '') continue;
@@ -2022,6 +2062,7 @@ async function compareMappers(ctx: CheckContext): Promise<CompiledCount[]> {
       if (scenario.sources.includes(source) && scenario.destinations.includes(destination)) present.add(scenario.id);
     }
   }
+  if (present.size === 0) skipCompare(ctx, HIERARCHY_CART);
   return MAPPER_SCENARIOS.map((scenario) => mapperCount(ctx, scenario, present.has(scenario.id)));
 }
 
@@ -2618,6 +2659,13 @@ function summarize(counts: CompiledCount[], unreadable: string[]): Pick<Compiled
 
 type ChunkAnnounce = (step: number, steps: number, from: number, to: number) => void;
 
+/** Tell the progress log that a cache type was not compared in the current job because no source records exist. */
+function skipCompare(ctx: CheckContext, ...typeNames: string[]): void {
+  const { job, step } = ctx.scope;
+  if (job === null) return;
+  for (const typeName of typeNames) ctx.log?.({ job, step, validation: typeName, reads: typeName, skipped: true });
+}
+
 /** Point subsequent queries and payload reads at this compile job and step. */
 function useStep(ctx: CheckContext, job: string, step: string | null): void {
   ctx.scope = { job, step };
@@ -2718,7 +2766,11 @@ function quotedIn(values: string[]): string {
   return values.map((value) => `'${escapeSoqlString(value)}'`).join(', ');
 }
 
-/** Prefix a CPQ field or object name with vlocity_cmt. */
+/**
+ * Prefix a CPQ field or object name with vlocity_cmt. This is the canonical name, not the org's namespace:
+ * `withCpqNamespace` rewrites queries to the --namespace value and maps result keys back to vlocity_cmt__.
+ * Do not pass the namespace in here, or the row keys read by the checks will no longer match.
+ */
 function field(name: string): string {
   return `vlocity_cmt__${name}`;
 }

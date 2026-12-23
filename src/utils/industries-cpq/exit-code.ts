@@ -21,6 +21,6 @@
  * @param status Overall result status of a command
  *
  */
-export function setExitCode(status: 'pass' | 'warning' | 'fail' | 'error'): void {
+export function setExitCode(status: 'pass' | 'fail' | 'error'): void {
   if (status === 'fail' || status === 'error') process.exitCode = 1;
 }

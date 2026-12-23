@@ -17,10 +17,7 @@
 import { SfCommand, Flags } from '@salesforce/sf-plugins-core';
 import { Messages } from '@salesforce/core';
 import { DiagnosticResult } from '../../../types/diagnostic-results.js';
-import {
-  checkAssetRecords,
-  unreadableBundleChecks,
-} from '../../../utils/industries-cpq/check-cart/asset-record-check.js';
+import { checkAssetRecords } from '../../../utils/industries-cpq/check-cart/asset-record-check.js';
 import { checkOpportunityRecords } from '../../../utils/industries-cpq/check-cart/opportunity-record-check.js';
 import { checkOrderRecords } from '../../../utils/industries-cpq/check-cart/order-record-check.js';
 import { checkQuoteRecords } from '../../../utils/industries-cpq/check-cart/quote-record-check.js';
@@ -30,13 +27,12 @@ import {
 } from '../../../utils/industries-cpq/check-cart/industries-line-item-diagnostics.js';
 import { resolveCartAssetBundle } from '../../../utils/industries-cpq/check-cart/asset-bundle.js';
 import {
-  collectRecordFailIds,
-  displayRecordChecks,
+  displayRunSummary,
   RecordCheckGroup,
-  printResultTable,
   resultFrom,
+  withCheckLine,
 } from '../../../utils/industries-cpq/display-diagnostic.js';
-import { createFailIdLog } from '../../../utils/industries-cpq/fail-id-log.js';
+import { cartReportGroups, writeReport } from '../../../utils/industries-cpq/html-report.js';
 import { setExitCode } from '../../../utils/industries-cpq/exit-code.js';
 import {
   cpqNamespaceFlag,
@@ -78,15 +74,11 @@ export default class IndustriesCpqCheckCart extends SfCommand<DiagnosticResult> 
     'target-org': Flags.requiredOrg(),
     'api-version': Flags.orgApiVersion(),
     namespace: cpqNamespaceFlag(sharedMessages.getMessage('flags.namespace.summary')),
-    'output-dir': Flags.directory({
-      summary: sharedMessages.getMessage('flags.output-dir.summary'),
-      exists: true,
-    }),
   };
 
   /**
-   * Resolve the cart from its id prefix, run the cart, line, and asset checks, and print one table
-   * per group.
+   * Resolve the cart from its id prefix, run the cart, line, and asset checks, and write the HTML report
+   * into the current directory.
    */
   public async run(): Promise<DiagnosticResult> {
     const { flags } = await this.parse(IndustriesCpqCheckCart);
@@ -100,18 +92,29 @@ export default class IndustriesCpqCheckCart extends SfCommand<DiagnosticResult> 
 
     const accountId = await fetchCartAccountId(cartId, cartContext.cartType, conn);
 
-    const bundle = await resolveCartAssetBundle(cartId, cartContext, conn);
-    const assetChecks = bundle.loadError
-      ? unreadableBundleChecks(bundle.loadError)
-      : bundle.rootRefs.length === 0
-      ? []
-      : await checkAssetRecords(bundle, conn);
-    const cartChecks =
-      cartContext.cartType === 'Order'
-        ? await checkOrderRecords(cartId, conn)
-        : cartContext.cartType === 'Quote'
-        ? await checkQuoteRecords(cartId, conn)
-        : await checkOpportunityRecords(cartId, conn);
+    const show = !this.jsonEnabled();
+    if (show) this.styledHeader(messages.getMessage('results.header'));
+    const cartChecks = await withCheckLine(
+      this.spinner,
+      show,
+      messages.getMessage('check.cart.records', [cartContext.cartType, cartContext.lineItemObject]),
+      () =>
+        cartContext.cartType === 'Order'
+          ? checkOrderRecords(cartId, conn)
+          : cartContext.cartType === 'Quote'
+          ? checkQuoteRecords(cartId, conn)
+          : checkOpportunityRecords(cartId, conn)
+    );
+    const assetChecks = await withCheckLine(
+      this.spinner,
+      show,
+      messages.getMessage('check.asset.records'),
+      async () => {
+        const bundle = await resolveCartAssetBundle(cartId, cartContext, conn);
+        if (bundle.loadError) throw messages.createError('error.AssetBundleUnreadable', [bundle.loadError]);
+        return bundle.rootRefs.length === 0 ? [] : checkAssetRecords(bundle, conn);
+      }
+    );
     const groups: RecordCheckGroup[] = [
       { label: cartContext.cartType, checks: cartChecks.cart },
       { label: cartContext.lineItemObject, checks: cartChecks.lineItems },
@@ -128,25 +131,23 @@ export default class IndustriesCpqCheckCart extends SfCommand<DiagnosticResult> 
       orderId,
     });
     setExitCode(result.status);
-    const failIds = createFailIdLog({ command: 'check-cart', directory: flags['output-dir'] });
-    collectRecordFailIds(failIds, reportedGroups);
-    if (!this.jsonEnabled()) {
-      displayRecordChecks(
-        {
-          log: (message: string) => this.log(message),
-          table: (rows): void => {
-            printResultTable((options) => this.table(options), rows);
-          },
-        },
-        messages,
+    const reportFile = writeReport('check-cart', {
+      title: messages.getMessage('report.title'),
+      status: sharedMessages.getMessage(`results.${result.status}`),
+      summary: result.summary,
+      context: [
+        { label: 'Cart', value: `${cartContext.cartType} ${cartId}` },
+        ...(accountId ? [{ label: 'Account', value: accountId }] : []),
+      ],
+      groups: cartReportGroups(reportedGroups),
+    });
+    if (show) {
+      displayRunSummary(
+        { log: (message: string) => this.log(message), logSuccess: (message: string) => this.logSuccess(message) },
         result,
-        reportedGroups,
-        cartId
+        reportFile
       );
     }
-    const filePath = failIds.finish();
-    if (!filePath) return result;
-    this.log(sharedMessages.getMessage('results.failIds', [filePath]));
-    return { ...result, failIdsFile: filePath };
+    return { ...result, reportFile };
   }
 }

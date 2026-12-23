@@ -91,7 +91,7 @@ export async function countAssetBundle(bundle: CartAssetBundle, conn: OrgReader)
     const rows = await queryBundleAssets<CountedRecord>(conn, bundle, assetSelect(fields));
     if (rows.length === 0) return { kind: 'empty' };
     const members = rows.map((row) => memberFrom(row, bundleKey(row), fields));
-    return { kind: 'ready', finding: countFinding('asset_bundle_count', 'Asset', members, fields) };
+    return { kind: 'ready', finding: countFinding('asset_bundle_count', 'Asset', members) };
   } catch (error) {
     return { kind: 'error', finding: failedCount('asset_bundle_count', 'Asset', error) };
   }
@@ -142,9 +142,6 @@ function countRecordAttributes(
   let source: string | undefined;
   if (useSelected) source = SELECTED_VALUES;
   else if (fields.hasJson) source = JSON_ATTRIBUTE;
-  if (!fields.hasSelectedValues && !fields.hasJson) {
-    return { count: 0, issue: `${SELECTED_VALUES} and ${JSON_ATTRIBUTE} are not on this object` };
-  }
   const raw = useSelected ? selected : json;
   if (raw === '') return { count: 0, source };
   const count = countAttributesInJson(raw);
@@ -152,20 +149,17 @@ function countRecordAttributes(
   return { count, source };
 }
 
-/** Build the count finding, warning when attribute fields are missing or JSON could not be read. */
-function countFinding(check: string, objectLabel: string, members: BundleMember[], fields: AttributeFields): Finding {
+/** Build the count finding, fail when attribute JSON could not be read. */
+function countFinding(check: string, objectLabel: string, members: BundleMember[]): Finding {
   const attributeCount = members.reduce((sum, member) => sum + member.attributeCount, 0);
   const invalid = members.filter((member) => member.issue).length;
-  const missingFields = !fields.hasSelectedValues && !fields.hasJson;
   let message = `${members.length} line number(s), ${attributeCount} attribute(s)`;
-  if (missingFields) {
-    message = `${objectLabel} has no ${SELECTED_VALUES} or ${JSON_ATTRIBUTE}; counted line numbers only`;
-  } else if (invalid > 0) {
+  if (invalid > 0) {
     message = `Found ${invalid} ${objectLabel} record(s) whose attribute JSON could not be read`;
   }
   return {
     check,
-    status: missingFields || invalid > 0 ? 'warning' : 'pass',
+    status: invalid > 0 ? 'fail' : 'pass',
     message,
     details: {
       totalLineItems: members.length,

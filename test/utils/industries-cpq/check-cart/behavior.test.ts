@@ -14,21 +14,14 @@
  * limitations under the License.
  */
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { expect } from 'chai';
 import { Finding } from '../../../../src/types/diagnostic-results.js';
 import { queryBundleAssets } from '../../../../src/utils/industries-cpq/check-cart/asset-bundle.js';
 import { checkOrderRecords } from '../../../../src/utils/industries-cpq/check-cart/order-record-check.js';
 import { fetchCartAccountId } from '../../../../src/utils/industries-cpq/check-cart/industries-line-item-diagnostics.js';
-import {
-  displayRecordChecks,
-  RecordCheckGroup,
-  ResultsPrinter,
-} from '../../../../src/utils/industries-cpq/display-diagnostic.js';
-import { ResultRow } from '../../../../src/utils/industries-cpq/display-diagnostic.js';
-import { createFailIdLog, FAIL_ID_PRINT_LIMIT } from '../../../../src/utils/industries-cpq/fail-id-log.js';
+import { RecordCheckGroup } from '../../../../src/utils/industries-cpq/display-diagnostic.js';
+import { cartReportGroups } from '../../../../src/utils/industries-cpq/html-report.js';
+import { cartValidation } from '../../../../src/utils/industries-cpq/validation-risk.js';
 import {
   emptyBulkConnection,
   emptyInListStats,
@@ -85,62 +78,49 @@ describe('check-cart large IN lists', () => {
   }
 });
 
-describe('check-cart large logs', () => {
+describe('check-cart large reports', () => {
   for (const count of [100_000, 1_000_000]) {
-    it(`prints ${count} cart failures in one table cell and a fixed number of log lines`, () => {
-      const tables: ResultRow[][] = [];
-      const logs: string[] = [];
-      const printer: ResultsPrinter = {
-        log: (message: string) => logs.push(message),
-        table: (rows: ResultRow[]) => tables.push(rows),
-      };
+    it(`keeps all ${count} cart failures in the report, with severity, impact and remediation`, () => {
       const groups: RecordCheckGroup[] = [
-        { label: 'OrderItem', checks: [{ label: 'OrderItem', findings: [invalidLines(count)] }] },
+        {
+          label: 'OrderItem',
+          checks: [
+            { label: 'OrderItem', validations: [cartValidation('order.line-number')], findings: [invalidLines(count)] },
+          ],
+        },
       ];
-      const directory = mkdtempSync(join(tmpdir(), 'fail-ids-'));
-      const failIds = createFailIdLog({ command: 'check-cart', directory, now: new Date(2026, 10, 22, 18, 8, 0) });
-      try {
-        displayRecordChecks(
-          printer,
-          { getMessage: (name: string) => name },
-          { status: 'fail', summary: 'failed', findings: [] },
-          groups,
-          ORDER_ID,
-          failIds
-        );
-        const filePath = failIds.finish();
-        const shown = tables[0][0].result.split('\n').filter((line) => line.startsWith('- id='));
+      const [group] = cartReportGroups(groups);
+      const [row] = group.rows;
 
-        expect(logs).to.have.length(5);
-        expect(logs.join('\n').includes('- id=')).to.equal(false);
-        expect(tables).to.have.length(1);
-        expect(shown).to.have.length(FAIL_ID_PRINT_LIMIT);
-        expect(tables[0][0].result).to.include(`+ ${count - FAIL_ID_PRINT_LIMIT} more`);
-        expect(filePath?.endsWith('check-cart_fail-ids_22-11-2026-18-08-00.txt')).to.equal(true);
-        const text = readFileSync(filePath ?? '', 'utf8');
-        expect(text.startsWith(`OrderItem | order_line_number_integrity\t${salesforceId('802', 0)}\n`)).to.equal(true);
-        expect(text.endsWith(`OrderItem | order_line_number_integrity\t${salesforceId('802', count - 1)}\n`)).to.equal(
-          true
-        );
-        expect(newlineCount(text)).to.equal(count);
-      } finally {
-        rmSync(directory, { recursive: true, force: true });
-      }
+      expect(group.rows).to.have.length(1);
+      expect(row.status).to.equal('FAIL');
+      expect(row.severity).to.equal('CRITICAL');
+      expect(row.impact).to.not.equal('');
+      expect(row.remediation).to.not.equal('');
+      expect(row.lines.filter((line) => line.text.startsWith('id='))).to.have.length(count);
+      expect(row.lines.at(-1)?.text).to.equal(`id=${salesforceId('802', count - 1)}`);
     });
   }
-});
 
-function newlineCount(text: string): number {
-  let newlines = 0;
-  let index = 0;
-  while (index < text.length) {
-    const next = text.indexOf('\n', index);
-    if (next === -1) break;
-    newlines += 1;
-    index = next + 1;
-  }
-  return newlines;
-}
+  it('leaves severity, impact and remediation blank on a passing row', () => {
+    const groups: RecordCheckGroup[] = [
+      {
+        label: 'OrderItem',
+        checks: [
+          {
+            label: 'OrderItem',
+            validations: [cartValidation('order.line-number')],
+            findings: [{ check: 'order_line_number_integrity', status: 'pass', message: 'ok' }],
+          },
+        ],
+      },
+    ];
+    const [row] = cartReportGroups(groups)[0].rows;
+    expect(row.severity).to.equal('');
+    expect(row.impact).to.equal('');
+    expect(row.remediation).to.equal('');
+  });
+});
 
 function invalidLines(count: number): Finding {
   const affectedRecords = new Array(count);

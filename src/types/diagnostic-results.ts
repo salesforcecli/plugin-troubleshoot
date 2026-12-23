@@ -17,7 +17,7 @@
 /**
  * Status of a diagnostic check
  */
-export type DiagnosticStatus = 'pass' | 'fail' | 'warning' | 'error';
+export type DiagnosticStatus = 'pass' | 'fail' | 'error';
 
 /**
  * Generic diagnostic result structure
@@ -27,8 +27,8 @@ export type DiagnosticResult = {
   orderId?: string;
   accountId?: string;
 
-  // Path of the file listing every failed or warning record id. Unset when the run found none.
-  failIdsFile?: string;
+  // Path of the HTML report written to the current directory.
+  reportFile?: string;
 
   // Overall status
   status: DiagnosticStatus;
@@ -72,7 +72,7 @@ export type FindingDetails = {
   totalChildItems?: number;
   totalLineItems?: number;
   totalAttributes?: number;
-  /** Shown under a passing or warning result. Other checks leave this unset. */
+  /** Shown under a passing result. Other checks leave this unset. */
   report?: string;
 };
 

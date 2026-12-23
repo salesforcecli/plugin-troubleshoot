@@ -43,13 +43,13 @@ function errorMessage(error: unknown): string {
 }
 
 /** Return the bundle skip finding, or undefined when the bundle can be checked. */
-function skipped(bundle: CartAssetBundle, check: string, subject: string): Finding | undefined {
-  return bundleSkip(bundle, check, subject);
+function skipped(bundle: CartAssetBundle, check: string): Finding | undefined {
+  return bundleSkip(bundle, check);
 }
 
 /** Fail Migration User assets whose line number is not four-digit segments such as 0001.0001. */
 export async function checkMigratedLineNumberFormat(bundle: CartAssetBundle, conn: OrgReader): Promise<Finding> {
-  const skip = skipped(bundle, 'asset_line_number_format', 'migrated asset line number format');
+  const skip = skipped(bundle, 'asset_line_number_format');
   if (skip) return skip;
   let records: AssetRow[];
   try {
@@ -86,7 +86,7 @@ export async function checkMigratedLineNumberFormat(bundle: CartAssetBundle, con
 
 /** Check Product2Id, RootItemId__c, AssetReferenceId__c, and PriceListId__c on assets in the bundle. */
 export async function checkAssetReferenceIntegrity(bundle: CartAssetBundle, conn: OrgReader): Promise<Finding[]> {
-  const skip = skipped(bundle, 'asset_reference_integrity', 'asset product, root, reference, and price list');
+  const skip = skipped(bundle, 'asset_reference_integrity');
   if (skip) return [skip];
   return [await queryReferenceGaps(bundle, conn)];
 }
@@ -136,7 +136,7 @@ function missingReferenceFields(record: AssetRow): string[] {
 
 /** Fail assets that are not Inactive and have a blank OrderProductId__c. */
 export async function checkOriginatingOrderIntegrity(bundle: CartAssetBundle, conn: OrgReader): Promise<Finding[]> {
-  const skip = skipped(bundle, 'asset_originating_order', 'assets with no originating order line');
+  const skip = skipped(bundle, 'asset_originating_order');
   if (skip) return [skip];
   let records: AssetRow[];
   try {
@@ -174,7 +174,7 @@ export async function checkOriginatingOrderIntegrity(bundle: CartAssetBundle, co
 
 /** Fail assets whose provisioning status is Active and whose price or quantity is missing. */
 export async function checkPriceAndQuantityIntegrity(bundle: CartAssetBundle, conn: OrgReader): Promise<Finding[]> {
-  const skip = skipped(bundle, 'asset_price_quantity', 'asset price and quantity');
+  const skip = skipped(bundle, 'asset_price_quantity');
   if (skip) return [skip];
   let records: AssetRow[];
   try {

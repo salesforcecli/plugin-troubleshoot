@@ -24,10 +24,7 @@ type ProductChildItemRow = {
   vlocity_cmt__ParentProductId__c?: string | null;
   vlocity_cmt__ChildProductId__c?: string | null;
   vlocity_cmt__ParentProductId__r?: { Name?: string | null } | null;
-  vlocity_cmt__ChildProductId__r?: {
-    Name?: string | null;
-    vlocity_cmt__SpecificationType__c?: string | null;
-  } | null;
+  vlocity_cmt__ChildProductId__r?: { Name?: string | null } | null;
 };
 
 type NullChildItem = {
@@ -47,7 +44,7 @@ function errorMessage(error: unknown): string {
 }
 
 /**
- * Run the child-product, bundle, specification, null-id, and Root PCI checks.
+ * Run the child-product, bundle, null-id, and Root PCI checks.
  *
  * @param conn Org connection used to query ProductChildItem and Product2 records for every child-item check
  *
@@ -56,7 +53,6 @@ export async function checkProductChildItemRecords(conn: OrgReader): Promise<Fin
   const findings = [
     await checkChildItemsMissingChildProduct(conn),
     await checkActiveBundlesWithInactiveChild(conn),
-    await checkServiceParentWithProductOrOfferChild(conn),
     await checkNullProductIdInChildItems(conn),
     await checkMissingRootPci(conn),
   ];
@@ -137,38 +133,6 @@ async function checkActiveBundlesWithInactiveChild(conn: OrgReader): Promise<Fin
     message: hasIssues
       ? `Found ${affectedRecords.length} active bundle(s) that contain an inactive child product`
       : 'Active bundles do not contain an inactive child product',
-    affectedRecords: hasIssues ? affectedRecords : undefined,
-  };
-}
-
-/**
- * Fail a Service parent that lists a Product or Offer as a child.
- *
- * @param conn Org connection queried for Service parents whose child specification type is Product or Offer
- *
- */
-async function checkServiceParentWithProductOrOfferChild(conn: OrgReader): Promise<Finding> {
-  const check = 'service_parent_product_or_offer_child';
-  const soql = `SELECT Id, vlocity_cmt__ParentProductId__c, vlocity_cmt__ParentProductId__r.Name, vlocity_cmt__ChildProductId__c, vlocity_cmt__ChildProductId__r.Name, vlocity_cmt__ChildProductId__r.vlocity_cmt__SpecificationType__c FROM vlocity_cmt__ProductChildItem__c WHERE vlocity_cmt__ParentProductId__r.vlocity_cmt__SpecificationType__c = 'Service' AND vlocity_cmt__ChildProductId__r.vlocity_cmt__SpecificationType__c IN ('Product', 'Offer')`;
-  const records = await queryChildItems(soql, check, conn);
-  if (!Array.isArray(records)) return records;
-  const affectedRecords: AffectedRecord[] = records.map((record) => ({
-    id: record.Id,
-    name: record.vlocity_cmt__ParentProductId__r?.Name ?? undefined,
-    parentProductId: record.vlocity_cmt__ParentProductId__c ?? 'NULL',
-    childProductId: record.vlocity_cmt__ChildProductId__c ?? 'NULL',
-    productName: record.vlocity_cmt__ChildProductId__r?.Name ?? 'Unknown',
-    issue: `Service parent with ${
-      record.vlocity_cmt__ChildProductId__r?.vlocity_cmt__SpecificationType__c ?? 'unknown'
-    } child`,
-  }));
-  const hasIssues = affectedRecords.length > 0;
-  return {
-    check,
-    status: hasIssues ? 'fail' : 'pass',
-    message: hasIssues
-      ? `Found ${affectedRecords.length} Service product(s) that list a Product or Offer as a child`
-      : 'Service products do not list a Product or Offer as a child',
     affectedRecords: hasIssues ? affectedRecords : undefined,
   };
 }

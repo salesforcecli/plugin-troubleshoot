@@ -23,6 +23,8 @@ type EntityFilterRow = {
   Name?: string | null;
   vlocity_cmt__IsActive__c?: boolean | string | null;
   vlocity_cmt__FilterOnObjectName__c?: string | null;
+  vlocity_cmt__AttributesMetadataFieldName__c?: string | null;
+  vlocity_cmt__AttributeLookupFieldName__c?: string | null;
 };
 
 type ConditionRow = {
@@ -86,17 +88,17 @@ function queryFailure(check: string, label: string, error: unknown): Finding {
 }
 
 /**
- * Check filters without conditions, conditions missing type metadata, and active filters with no
- * target object.
+ * Check filters without conditions, conditions missing type metadata, and active filters with a blank
+ * required field.
  *
- * @param conn Org connection used for the condition, type, and target-object filter checks
+ * @param conn Org connection used for the condition, type, and required-field filter checks
  *
  */
 export async function checkEntityFilterRecords(conn: OrgReader): Promise<Finding[]> {
   return [
     await checkFiltersWithoutConditions(conn),
     await checkConditionsMissingType(conn),
-    await checkActiveFiltersMissingTargetObject(conn),
+    await checkActiveFiltersMissingRequiredFields(conn),
   ];
 }
 
@@ -172,31 +174,45 @@ async function checkConditionsMissingType(conn: OrgReader): Promise<Finding> {
   );
 }
 
+/** Fields that an active EntityFilter__c must populate, without the namespace prefix. */
+const REQUIRED_FILTER_FIELDS = [
+  'FilterOnObjectName__c',
+  'AttributesMetadataFieldName__c',
+  'AttributeLookupFieldName__c',
+];
+
 /**
- * Fail active filters whose FilterOnObjectName__c is blank.
+ * Fail active filters whose FilterOnObjectName__c, AttributesMetadataFieldName__c, or AttributeLookupFieldName__c
+ * is blank.
  *
- * @param conn Org connection queried for active entity filters with a blank target object name
+ * @param conn Org connection queried for active entity filters with a blank required field
  *
  */
-async function checkActiveFiltersMissingTargetObject(conn: OrgReader): Promise<Finding> {
-  const check = 'entity_filter_missing_target_object';
-  const soql =
-    'SELECT Id, Name, vlocity_cmt__FilterOnObjectName__c, vlocity_cmt__IsActive__c FROM vlocity_cmt__EntityFilter__c WHERE vlocity_cmt__FilterOnObjectName__c = NULL AND vlocity_cmt__IsActive__c = true';
+async function checkActiveFiltersMissingRequiredFields(conn: OrgReader): Promise<Finding> {
+  const check = 'entity_filter_missing_required_fields';
+  const fields = REQUIRED_FILTER_FIELDS.map((field) => `vlocity_cmt__${field}`);
+  const soql = `SELECT Id, Name, ${fields.join(
+    ', '
+  )}, vlocity_cmt__IsActive__c FROM vlocity_cmt__EntityFilter__c WHERE vlocity_cmt__IsActive__c = true AND (${fields
+    .map((field) => `${field} = NULL`)
+    .join(' OR ')})`;
   let records: EntityFilterRow[];
   try {
     records = await executeQuery<EntityFilterRow>(conn, soql);
   } catch (error) {
-    return queryFailure(check, 'active entity filters with no target object', error);
+    return queryFailure(check, 'active entity filters with missing required fields', error);
   }
   const affectedRecords: AffectedRecord[] = records.map((record) => ({
     id: record.Id,
     name: record.Name ?? undefined,
-    issue: 'FilterOnObjectName__c=NULL',
+    issue: REQUIRED_FILTER_FIELDS.filter((field) => !record[`vlocity_cmt__${field}` as keyof EntityFilterRow])
+      .map((field) => `${field}=NULL`)
+      .join('; '),
   }));
   return findingFrom(
     check,
     affectedRecords,
-    (count) => `Found ${count} active entity filter(s) with no target object`,
-    'Active entity filters have a target object'
+    (count) => `Found ${count} active entity filter(s) with a blank required field`,
+    'Active entity filters have FilterOnObjectName__c, AttributesMetadataFieldName__c, and AttributeLookupFieldName__c'
   );
 }

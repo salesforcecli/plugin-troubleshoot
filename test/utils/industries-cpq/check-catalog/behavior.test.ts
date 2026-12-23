@@ -14,20 +14,11 @@
  * limitations under the License.
  */
 
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { expect } from 'chai';
 import { Finding } from '../../../../src/types/diagnostic-results.js';
 import { checkAttributeAssignmentRecords } from '../../../../src/utils/industries-cpq/check-catalog/attributeassignment-check.js';
 import { checkProduct2Records } from '../../../../src/utils/industries-cpq/check-catalog/product2-check.js';
-import {
-  CatalogPrinter,
-  collectCatalogFailIds,
-  displayCatalogCheck,
-} from '../../../../src/utils/industries-cpq/display-diagnostic.js';
-import { ResultRow } from '../../../../src/utils/industries-cpq/display-diagnostic.js';
-import { createFailIdLog, FAIL_ID_PRINT_LIMIT } from '../../../../src/utils/industries-cpq/fail-id-log.js';
+import { catalogReportGroups } from '../../../../src/utils/industries-cpq/html-report.js';
 import {
   failingBulkConnection,
   QUERY_ERRORS,
@@ -67,55 +58,21 @@ describe('check-catalog large results', () => {
       expect(streamed.soql).to.have.length(2);
     });
 
-    it(`records ${count} catalog failures without printing anything`, () => {
-      const directory = mkdtempSync(join(tmpdir(), 'fail-ids-'));
-      const failIds = createFailIdLog({ command: 'check-catalog', directory, now: new Date(2026, 10, 22, 18, 8, 0) });
-      try {
-        collectCatalogFailIds(failIds, {
+    it(`keeps all ${count} catalog failures in the report`, () => {
+      const [group] = catalogReportGroups([
+        {
           label: 'Attribute assignments',
-          items: [{ label: 'Required fields', finding: invalidAssignments(count) }],
-        });
-        expectFailFile(
-          failIds.finish() ?? '',
-          count,
-          `Attribute assignments | attribute_assignment_missing_fields\t${salesforceId('a1R', 0)}`,
-          `Attribute assignments | attribute_assignment_missing_fields\t${salesforceId('a1R', count - 1)}\n`
-        );
-      } finally {
-        rmSync(directory, { recursive: true, force: true });
-      }
-    });
+          items: [
+            { id: 'attribute-assignment.picklist-type', label: 'Picklist type', finding: invalidAssignments(count) },
+          ],
+        },
+      ]);
+      const [row] = group.rows;
 
-    it(`prints ${count} catalog failures as one table cell`, () => {
-      const printed = captureCatalog();
-      const directory = mkdtempSync(join(tmpdir(), 'fail-ids-'));
-      const failIds = createFailIdLog({ command: 'check-catalog', directory, now: new Date(2026, 10, 22, 18, 8, 0) });
-      try {
-        displayCatalogCheck(
-          printed.printer,
-          {
-            label: 'Attribute assignments',
-            items: [{ label: 'Required fields', finding: invalidAssignments(count) }],
-          },
-          failIds
-        );
-        const filePath = failIds.finish();
-
-        expect(printed.logs).to.deep.equal([]);
-        expect(printed.tables).to.have.length(1);
-        expect(printed.tables[0]).to.have.length(1);
-        expect(bulletCount(printed.tables[0][0].result)).to.equal(FAIL_ID_PRINT_LIMIT);
-        expect(printed.tables[0][0].result).to.include(`+ ${count - FAIL_ID_PRINT_LIMIT} more`);
-        expect(filePath?.endsWith('check-catalog_fail-ids_22-11-2026-18-08-00.txt')).to.equal(true);
-        expectFailFile(
-          filePath ?? '',
-          count,
-          `Attribute assignments | attribute_assignment_missing_fields\t${salesforceId('a1R', 0)}`,
-          `Attribute assignments | attribute_assignment_missing_fields\t${salesforceId('a1R', count - 1)}\n`
-        );
-      } finally {
-        rmSync(directory, { recursive: true, force: true });
-      }
+      expect(row.status).to.equal('FAIL');
+      expect(row.severity).to.equal('CRITICAL');
+      expect(row.impact).to.not.equal('');
+      expect(row.lines.filter((line) => line.text.startsWith('id='))).to.have.length(count);
     });
   }
 });
@@ -133,36 +90,4 @@ function invalidAssignments(count: number): Finding {
     message: `Found ${count} attribute assignment(s)`,
     affectedRecords,
   };
-}
-
-function captureCatalog(): { printer: CatalogPrinter; tables: ResultRow[][]; logs: string[] } {
-  const tables: ResultRow[][] = [];
-  const logs: string[] = [];
-  const printer: CatalogPrinter = {
-    log: (message: string) => logs.push(message),
-    logSuccess: (message: string) => logs.push(message),
-    styledHeader: (message: string) => logs.push(message),
-    warn: (message: string) => logs.push(message),
-    table: (rows: ResultRow[]) => tables.push(rows),
-  };
-  return { printer, tables, logs };
-}
-
-function bulletCount(result: string): number {
-  return result.split('\n').filter((line) => line.startsWith('- id=')).length;
-}
-
-function expectFailFile(filePath: string, count: number, firstLine: string, lastLine: string): void {
-  const text = readFileSync(filePath, 'utf8');
-  expect(text.startsWith(`${firstLine}\n`)).to.equal(true);
-  expect(text.endsWith(lastLine)).to.equal(true);
-  let newlines = 0;
-  let index = 0;
-  while (index < text.length) {
-    const next = text.indexOf('\n', index);
-    if (next === -1) break;
-    newlines += 1;
-    index = next + 1;
-  }
-  expect(newlines).to.equal(count);
 }

@@ -101,19 +101,6 @@ describe('industries-cpq commands', () => {
     expect(flag.startsWith).to.equal(undefined);
     expect(flag.required).to.not.equal(true);
   });
-
-  for (const [name, command] of [
-    ['check-cart', IndustriesCpqCheckCart],
-    ['check-catalog', IndustriesCpqCheckCatalog],
-    ['check-compiled-data', IndustriesCpqCheckCompiledData],
-  ] as const) {
-    it(`${name} accepts --output-dir`, () => {
-      const flag = command.flags['output-dir'] as unknown as { char?: string; exists?: boolean; required?: boolean };
-      expect(flag.char).to.equal(undefined);
-      expect(flag.exists).to.equal(true);
-      expect(flag.required).to.not.equal(true);
-    });
-  }
 });
 
 describe('JSON namespace presentation', () => {

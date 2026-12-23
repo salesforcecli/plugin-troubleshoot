@@ -58,7 +58,6 @@ const PARENT_ITEM_FIELD = 'vlocity_cmt__ParentItemId__c';
 type ParentRecord = {
   Id: string;
   Pricebook2Id?: string | null;
-  CurrencyIsoCode?: string | null;
 };
 
 type PriceListLink = {
@@ -218,7 +217,7 @@ export async function checkLineItemAttributeCounts(
 }
 
 /**
- * Build the pass, warning, or fail finding for a line-item attribute count.
+ * Build the pass or fail finding for a line-item attribute count.
  *
  * @param items Line items whose attribute JSON was loaded for the count
  * @param lineItemObject Line-item API name included in the finding message
@@ -236,16 +235,13 @@ function attributeCountFinding(
   const totalAttributes = affectedRecords.reduce((sum, record) => sum + (record.attributeCount ?? 0), 0);
   const report = attributeCountReport(affectedRecords, totalAttributes);
   const invalid = affectedRecords.filter((record) => record.issue).length;
-  const missingFields = !hasSelectedValues && !hasJson;
   let message = `${affectedRecords.length} line item(s), ${totalAttributes} attribute(s)`;
-  if (missingFields) {
-    message = `${lineItemObject} has no ${ATTRIBUTE_SELECTED_VALUES_FIELD} or ${JSON_ATTRIBUTE_FIELD}; counted line items only`;
-  } else if (invalid > 0) {
+  if (invalid > 0) {
     message = `Found ${invalid} ${lineItemObject} record(s) whose attribute JSON could not be read`;
   }
   return {
     check: 'line_item_attribute_count',
-    status: missingFields || invalid > 0 ? 'warning' : 'pass',
+    status: invalid > 0 ? 'fail' : 'pass',
     message,
     affectedRecords: affectedRecords.length > 0 ? affectedRecords : undefined,
     details: { totalLineItems: affectedRecords.length, totalAttributes, report },
@@ -272,9 +268,6 @@ function attributeRecord(item: AttributeLine, hasSelectedValues: boolean, hasJso
   const lineNumber = normalizeLineNumber(item.vlocity_cmt__LineNumber__c);
   let issue: string | undefined;
   if (counted === undefined) issue = `${source ?? 'Attribute JSON'} is not valid JSON`;
-  else if (!hasSelectedValues && !hasJson) {
-    issue = `${ATTRIBUTE_SELECTED_VALUES_FIELD} and ${JSON_ATTRIBUTE_FIELD} are not on this object`;
-  }
   return {
     id: item.Id,
     productName: item.Product2?.Name ?? 'Unknown',
@@ -531,14 +524,6 @@ export function checkRootItemIntegrity(items: LineItemRecord[], label: string): 
 export async function checkChildParentItem(parentId: string, context: CartContext, conn: OrgReader): Promise<Finding> {
   const check = 'parent_item_integrity';
   try {
-    const described = await conn.describe(context.lineItemObject);
-    if (!described.fields.some((field) => field.name === PARENT_ITEM_FIELD)) {
-      return {
-        check,
-        status: 'warning',
-        message: `${context.lineItemObject} has no ${PARENT_ITEM_FIELD}; skipped child parent item check`,
-      };
-    }
     const records = await executeQuery<ChildLine>(
       conn,
       `SELECT Id, Product2.Name, vlocity_cmt__LineNumber__c FROM ${context.lineItemObject} WHERE ${
@@ -567,20 +552,12 @@ export async function checkChildParentItem(parentId: string, context: CartContex
 }
 
 /**
- * Fail a blank PricingLogData__c, or pass with a skip message for opportunity lines.
+ * Fail line items whose PricingLogData__c is blank.
  *
  * @param items Line items checked for a blank PricingLogData__c
- * @param skip When true, returns a warning instead of reading pricing log data
  *
  */
-export function checkMissingPricingLogData(items: LineItemRecord[], skip: boolean): Finding {
-  if (skip) {
-    return {
-      check: 'pricing_log_data',
-      status: 'warning',
-      message: 'PricingLogData check skipped for this line-item object',
-    };
-  }
+export function checkMissingPricingLogData(items: LineItemRecord[]): Finding {
   const affectedRecords: AffectedRecord[] = items
     .filter((item) => item.vlocity_cmt__PricingLogData__c == null)
     .map((item) => ({ id: item.Id, productName: item.Product2?.Name ?? 'Unknown' }));
@@ -606,14 +583,6 @@ export function checkMissingPricingLogData(items: LineItemRecord[], skip: boolea
 export async function checkActivePriceList(parentId: string, cartType: CartType, conn: OrgReader): Promise<Finding> {
   const check = 'active_price_list';
   try {
-    const parentDescribe = await conn.describe(cartType);
-    if (!parentDescribe.fields.some((field) => field.name === PRICE_LIST_FIELD)) {
-      return {
-        check,
-        status: 'warning',
-        message: `${cartType} has no ${PRICE_LIST_FIELD}; skipped active price list check`,
-      };
-    }
     const parents = await executeLookup<PriceListLink>(
       conn,
       `SELECT ${PRICE_LIST_FIELD} FROM ${cartType} WHERE Id='${escapeSoqlString(parentId)}'`
@@ -628,14 +597,6 @@ export async function checkActivePriceList(parentId: string, cartType: CartType,
       };
     }
 
-    const priceListDescribe = await conn.describe(PRICE_LIST_OBJECT);
-    if (!priceListDescribe.fields.some((field) => field.name === PRICE_LIST_ACTIVE)) {
-      return {
-        check,
-        status: 'warning',
-        message: `${PRICE_LIST_OBJECT} has no ${PRICE_LIST_ACTIVE}; skipped active price list check`,
-      };
-    }
     const priceLists = await executeLookup<PriceListRecord>(
       conn,
       `SELECT Id, Name, ${PRICE_LIST_ACTIVE} FROM ${PRICE_LIST_OBJECT} WHERE Id='${escapeSoqlString(priceListId)}'`
@@ -666,7 +627,7 @@ export async function checkActivePriceList(parentId: string, cartType: CartType,
 }
 
 /**
- * A line item needs one active PricebookEntry for its product, the parent pricebook, and currency.
+ * A line item needs one active PricebookEntry for its product and the parent pricebook.
  * Zero entries and more than one entry are both failures, reported together.
  *
  * @param items Line items checked for a product with no active PricebookEntry
@@ -693,10 +654,9 @@ export function pricebookEntryIssues(items: LineItemRecord[], counts: Map<string
 }
 
 /**
- * Fail a line that does not have exactly one active PricebookEntry for its product, pricebook, and
- * currency.
+ * Fail a line that does not have exactly one active PricebookEntry for its product and pricebook.
  *
- * @param parentId Salesforce id of the cart whose pricebook and currency scope the query
+ * @param parentId Salesforce id of the cart whose pricebook scopes the query
  * @param cartType Order, Quote, or Opportunity object that holds Pricebook2Id
  * @param items Line items whose products must have exactly one active PricebookEntry
  * @param conn Org connection that loads the cart and queries PricebookEntry
@@ -723,10 +683,6 @@ export async function checkActivePricebookEntries(
     parentRecord = await fetchParentRecord(parentId, cartType, conn);
     if (parentRecord?.Pricebook2Id) {
       const escapedPricebook2Id = escapeSoqlString(parentRecord.Pricebook2Id);
-      const currencyClause =
-        parentRecord.CurrencyIsoCode && parentRecord.hasCurrencyIsoCodeField
-          ? ` AND CurrencyIsoCode='${escapeSoqlString(parentRecord.CurrencyIsoCode)}'`
-          : '';
       for (const chunk of toChunks(productIds)) {
         // Each chunk is its own query so a cart with many products stays inside the SOQL length limit.
         // eslint-disable-next-line no-await-in-loop
@@ -736,7 +692,7 @@ export async function checkActivePricebookEntries(
      FROM PricebookEntry
      WHERE Product2Id IN (${soqlInList(chunk)})
        AND Pricebook2Id='${escapedPricebook2Id}'
-       AND IsActive=true${currencyClause}`,
+       AND IsActive=true`,
           (row) => {
             const productId = row.Product2Id ?? 'N/A';
             counts.set(productId, (counts.get(productId) ?? 0) + 1);
@@ -756,20 +712,20 @@ export async function checkActivePricebookEntries(
   if (!parentRecord?.Pricebook2Id) {
     return {
       check,
-      status: 'warning',
-      message: `${cartType} has no Pricebook2Id; skipped active PricebookEntry check`,
+      status: 'fail',
+      message: `${cartType} has no Pricebook2Id`,
+      affectedRecords: [{ id: parentId }],
     };
   }
 
   const affectedRecords = pricebookEntryIssues(items, counts);
   const hasIssues = affectedRecords.length > 0;
-  const currencyNote = parentRecord.hasCurrencyIsoCodeField ? ' and currency' : '';
   return {
     check,
     status: hasIssues ? 'fail' : 'pass',
     message: hasIssues
-      ? `Found ${affectedRecords.length} line item(s) or product(s) without exactly one active PricebookEntry in the parent pricebook${currencyNote}`
-      : `Each line item product has exactly one active PricebookEntry in the parent pricebook${currencyNote}`,
+      ? `Found ${affectedRecords.length} line item(s) or product(s) without exactly one active PricebookEntry in the parent pricebook`
+      : `Each line item product has exactly one active PricebookEntry in the parent pricebook`,
     affectedRecords: hasIssues ? affectedRecords : undefined,
   };
 }
@@ -777,25 +733,20 @@ export async function checkActivePricebookEntries(
 /**
  * Load the cart fields needed by the price list and pricebook checks.
  *
- * @param parentId Salesforce id of the cart whose pricebook and currency are loaded
+ * @param parentId Salesforce id of the cart whose pricebook is loaded
  * @param cartType Order, Quote, or Opportunity object that is described and queried
- * @param conn Org connection that loads Pricebook2Id and CurrencyIsoCode
+ * @param conn Org connection that loads Pricebook2Id
  *
  */
 async function fetchParentRecord(
   parentId: string,
   cartType: CartType,
   conn: OrgReader
-): Promise<(ParentRecord & { hasCurrencyIsoCodeField: boolean }) | undefined> {
+): Promise<ParentRecord | undefined> {
   const escapedParentId = escapeSoqlString(parentId);
-  const describeResult = await conn.describe(cartType);
-  const hasCurrencyIsoCodeField = describeResult.fields.some((field) => field.name === 'CurrencyIsoCode');
-  const selectFields = hasCurrencyIsoCodeField ? 'Id, Pricebook2Id, CurrencyIsoCode' : 'Id, Pricebook2Id';
   const records = await executeLookup<ParentRecord>(
     conn,
-    `SELECT ${selectFields} FROM ${cartType} WHERE Id='${escapedParentId}'`
+    `SELECT Id, Pricebook2Id FROM ${cartType} WHERE Id='${escapedParentId}'`
   );
-  const record = records[0];
-  if (!record) return undefined;
-  return { ...record, hasCurrencyIsoCodeField };
+  return records[0];
 }

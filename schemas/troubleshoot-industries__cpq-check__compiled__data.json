@@ -20,23 +20,13 @@
         "inactivePriceLists": {
           "type": "array",
           "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "name": {
-                "type": "string"
-              }
-            },
-            "required": ["id", "name"],
-            "additionalProperties": false
+            "$ref": "#/definitions/PriceListRef"
           },
           "description": "Price lists that are not active. They are listed and not checked. Unset when there are none."
         },
-        "failIdsFile": {
+        "reportFile": {
           "type": "string",
-          "description": "Path of the file listing every missing, excluded, stale, and unreadable id. Unset when the run found none."
+          "description": "Path of the HTML report written to the current directory."
         }
       },
       "required": ["status", "reports"],
@@ -275,6 +265,19 @@
         }
       },
       "required": ["id", "reason"],
+      "additionalProperties": false
+    },
+    "PriceListRef": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": ["id", "name"],
       "additionalProperties": false
     }
   }

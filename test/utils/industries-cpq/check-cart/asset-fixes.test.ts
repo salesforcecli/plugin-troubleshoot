@@ -21,7 +21,6 @@ import { Connection } from '@salesforce/core';
 import { Finding } from '../../../../src/types/diagnostic-results.js';
 import { queryBundleAssets } from '../../../../src/utils/industries-cpq/check-cart/asset-bundle.js';
 import { checkAssetRecords } from '../../../../src/utils/industries-cpq/check-cart/asset-record-check.js';
-import { checkOrderRecords } from '../../../../src/utils/industries-cpq/check-cart/order-record-check.js';
 import { checkEntityFilterRecords } from '../../../../src/utils/industries-cpq/check-catalog/entityfilter-check.js';
 import { salesforceId, streamingBulkConnection } from '../../../helpers/mock-org.js';
 
@@ -91,63 +90,6 @@ describe('duplicate asset line numbers', () => {
   it('skips blank line numbers', async () => {
     const finding = await duplicates([asset('02iA', '', 'R1'), asset('02iB', '', 'R1')]);
     expect(finding.status).to.equal('pass');
-  });
-});
-
-describe('order item to asset mapping', () => {
-  const orderItems = (count: number): Row[] =>
-    Array.from({ length: count }, (_, index) => ({
-      Id: salesforceId('802', index),
-      'Product2.Name': `Product ${index}`,
-    }));
-
-  it('joins Asset on OrderProductId__c and chunks the IN list', async () => {
-    const items = orderItems(250);
-    const { connection, soql } = streamingBulkConnection((statement) => {
-      if (statement.includes('FROM Order WHERE')) return [{ Id: '801000000000001AAA', Status: 'Activated' }];
-      if (statement.includes('FROM OrderItem')) return items;
-      if (statement.includes('FROM Asset') && statement.includes('OrderProductId__c IN')) {
-        return items
-          .filter((item) => statement.includes(String(item.Id)))
-          .map((item) => ({
-            Id: `02i${String(item.Id)}`,
-            vlocity_cmt__OrderProductId__c: item.Id,
-          }));
-      }
-      return [];
-    });
-
-    const checks = await checkOrderRecords('801000000000001AAA', connection);
-    const finding = findingNamed(
-      checks.assets.flatMap((check) => check.findings),
-      'order_item_asset_mapping'
-    );
-
-    expect(finding.status).to.equal('pass');
-    const assetQueries = soql.filter((statement) => statement.includes('FROM Asset'));
-    expect(assetQueries).to.have.length(3);
-    for (const statement of assetQueries) {
-      expect(statement).to.include('vlocity_cmt__OrderProductId__c IN');
-      expect(statement).to.not.include('OrderItemId__c');
-    }
-  });
-
-  it('fails an Activated order whose items have no asset', async () => {
-    const items = orderItems(2);
-    const { connection } = streamingBulkConnection((statement) => {
-      if (statement.includes('FROM Order WHERE')) return [{ Id: '801000000000001AAA', Status: 'Activated' }];
-      if (statement.includes('FROM OrderItem')) return items;
-      return [];
-    });
-
-    const checks = await checkOrderRecords('801000000000001AAA', connection);
-    const finding = findingNamed(
-      checks.assets.flatMap((check) => check.findings),
-      'order_item_asset_mapping'
-    );
-
-    expect(finding.status).to.equal('fail');
-    expect(finding.affectedRecords).to.have.length(2);
   });
 });
 
