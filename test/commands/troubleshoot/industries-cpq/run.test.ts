@@ -16,9 +16,9 @@
 
 /* eslint-disable camelcase */
 
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { Ajv } from 'ajv';
 import { Connection, Org } from '@salesforce/core';
 import { MockTestOrgData, TestContext } from '@salesforce/core/testSetup';
@@ -42,10 +42,14 @@ import { fixtureQuery, PL, splitJson, REL2, FILTER2 } from '../../../helpers/com
 // SfCommand._run() adds a handler for each of these signals on every run and never removes it.
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'] as const;
 
+// Reports are written to the current directory, so each test runs in its own temporary one.
+const REPO_ROOT = process.cwd();
+
 describe('industries-cpq run()', () => {
   const $$ = new TestContext();
   const testOrg = new MockTestOrgData();
   let savedExitCode: typeof process.exitCode;
+  let dir: string;
   let savedListeners: Map<string, Array<(...args: unknown[]) => void>>;
 
   beforeEach(async () => {
@@ -56,6 +60,8 @@ describe('industries-cpq run()', () => {
       SIGNALS.map((signal) => [signal, process.listeners(signal) as Array<(...args: unknown[]) => void>])
     );
     process.exitCode = undefined;
+    dir = mkdtempSync(join(tmpdir(), 'cpq-report-'));
+    process.chdir(dir);
   });
 
   afterEach(() => {
@@ -68,6 +74,8 @@ describe('industries-cpq run()', () => {
       }
     }
     $$.restore();
+    process.chdir(REPO_ROOT);
+    rmSync(dir, { recursive: true, force: true });
   });
 
   /**
@@ -119,29 +127,31 @@ describe('industries-cpq run()', () => {
       expect(process.exitCode).to.equal(1);
     });
 
-    describe('--output-dir', () => {
-      let dir: string;
-      beforeEach(() => {
-        dir = mkdtempSync(join(tmpdir(), 'cpq-fail-ids-'));
-      });
-      afterEach(() => {
-        rmSync(dir, { recursive: true, force: true });
-      });
-
-      it('writes the ids of failing records to a file and reports its path', async () => {
+    describe('report', () => {
+      it('writes an HTML report to the current directory and returns its path', async () => {
         useConnection(routedConnection([inactiveFilter]).connection);
-        const result = await IndustriesCpqCheckCatalog.run(['--target-org', testOrg.username, '--output-dir', dir]);
-        expect(result.failIdsFile).to.be.a('string');
-        expect(existsSync(result.failIdsFile as string)).to.equal(true);
-        expect(readFileSync(result.failIdsFile as string, 'utf8')).to.include('a1B000000000001AAA');
+        const result = await IndustriesCpqCheckCatalog.run(['--target-org', testOrg.username]);
+        expect(result.reportFile).to.be.a('string');
+        expect(dirname(result.reportFile as string)).to.equal(realpathSync(dir));
+        expect(basename(result.reportFile as string)).to.match(
+          /^check-catalog_report_\d{2}-\d{2}-\d{4}-\d{2}-\d{2}-\d{2}\.html$/
+        );
+        const html = readFileSync(result.reportFile as string, 'utf8');
+        expect(html).to.include('a1B000000000001AAA');
+        expect(html).to.not.include('{{REPORT_DATA}}');
         expect(readdirSync(dir)).to.have.length(1);
       });
 
-      it('writes no file when nothing failed', async () => {
+      it('writes the report when everything passes', async () => {
         useConnection(routedConnection([]).connection);
-        const result = await IndustriesCpqCheckCatalog.run(['--target-org', testOrg.username, '--output-dir', dir]);
-        expect(result.failIdsFile).to.equal(undefined);
-        expect(readdirSync(dir)).to.have.length(0);
+        const result = await IndustriesCpqCheckCatalog.run(['--target-org', testOrg.username]);
+        expect(existsSync(result.reportFile as string)).to.equal(true);
+      });
+
+      it('writes the report with --json too', async () => {
+        useConnection(routedConnection([inactiveFilter]).connection);
+        const result = await IndustriesCpqCheckCatalog.run(['--target-org', testOrg.username, '--json']);
+        expect(existsSync(result.reportFile as string)).to.equal(true);
       });
     });
 
@@ -158,6 +168,14 @@ describe('industries-cpq run()', () => {
     const cartRoutes: Route[] = [
       { when: /SELECT AccountId FROM Order/, rows: [{ AccountId: '001000000000001AAA' }] },
       { when: /SELECT Id, Status FROM Order/, rows: [{ Id: ORDER_ID, Status: 'Draft' }] },
+      {
+        when: /SELECT vlocity_cmt__PriceListId__c FROM Order/,
+        rows: [{ vlocity_cmt__PriceListId__c: 'a3H000000000001AAA' }],
+      },
+      {
+        when: /FROM vlocity_cmt__PriceList__c WHERE Id=/,
+        rows: [{ Id: 'a3H000000000001AAA', Name: 'List', vlocity_cmt__IsActive__c: true }],
+      },
     ];
     const run = async (...extra: string[]): Promise<DiagnosticResult> =>
       IndustriesCpqCheckCart.run(['--cart-id', ORDER_ID, '--target-org', testOrg.username, ...extra]);
@@ -229,6 +247,14 @@ describe('industries-cpq run()', () => {
           { when: /SELECT AccountId FROM Order/, rows: [{ AccountId: '001000000000001AAA' }] },
           { when: /SELECT Id, Status FROM Order/, rows: [{ Id: ORDER_ID, Status: 'Activated' }] },
           {
+            when: /SELECT vlocity_cmt__PriceListId__c FROM Order/,
+            rows: [{ vlocity_cmt__PriceListId__c: 'a3H000000000001AAA' }],
+          },
+          {
+            when: /FROM vlocity_cmt__PriceList__c WHERE Id=/,
+            rows: [{ Id: 'a3H000000000001AAA', Name: 'List', vlocity_cmt__IsActive__c: true }],
+          },
+          {
             when: /FROM OrderItem WHERE OrderId='[^']*'$/,
             rows: [ITEM_A, ITEM_B].map((Id) => ({
               Id,
@@ -282,17 +308,19 @@ describe('industries-cpq run()', () => {
         expect(process.exitCode).to.equal(1);
       });
 
-      it('reports an error, not a pass, when the asset bundle cannot be resolved', async () => {
+      it('throws, not passes, when the asset bundle cannot be resolved', async () => {
         const assets = [asset(1, ITEM_A), asset(2, ITEM_B)];
         const unreadable: Route = {
           when: /SELECT Id, vlocity_cmt__RootItemId__c, vlocity_cmt__AssetReferenceId__c, vlocity_cmt__LineNumber__c FROM OrderItem/,
           reject: QUERY_ERRORS.soql,
         };
         useConnection(routedConnection([unreadable, ...assetRoutes(assets)], BUNDLE_FIELDS).connection);
-        const result = await run();
-        expect(result.status).to.equal('error');
-        expect(result.findings.some((finding) => finding.check === 'asset_bundle')).to.equal(true);
-        expect(process.exitCode).to.equal(1);
+        try {
+          await run();
+          expect.fail('expected the command to fail');
+        } catch (error) {
+          expect((error as Error).message).to.include('Unable to resolve the root asset bundle');
+        }
       });
     });
 
@@ -321,6 +349,7 @@ describe('industries-cpq run()', () => {
       expect(result.status).to.equal('pass');
       expect(result.reports).to.deep.equal([]);
       expect(process.exitCode).to.equal(undefined);
+      expect(result.reportFile).to.match(/check-compiled-data_report_\d{2}-\d{2}-\d{4}-\d{2}-\d{2}-\d{2}\.html$/);
     });
 
     it('skips inactive price lists and lists them, reading "false" as a string', async () => {
@@ -331,6 +360,7 @@ describe('industries-cpq run()', () => {
       const result = await run();
       expect(result.reports).to.deep.equal([]);
       expect(result.inactivePriceLists).to.deep.equal([{ id: 'a0B000000000001AAA', name: 'Retired' }]);
+      expect(readFileSync(result.reportFile as string, 'utf8')).to.include('Retired (a0B000000000001AAA)');
       expect(soql.some((statement) => statement.includes('CachedAPIResponse__c'))).to.equal(false);
     });
 
@@ -405,7 +435,7 @@ describe('industries-cpq run()', () => {
   describe('--json output', () => {
     /** Check a command result, as `--json` would print it, against the schema shipped for that command. */
     function expectMatchesSchema(schemaFile: string, result: unknown): void {
-      const schema = JSON.parse(readFileSync(join(process.cwd(), 'schemas', schemaFile), 'utf8')) as object;
+      const schema = JSON.parse(readFileSync(join(REPO_ROOT, 'schemas', schemaFile), 'utf8')) as object;
       const validate = new Ajv({ strict: false }).compile(schema);
       const printed: unknown = JSON.parse(JSON.stringify(result));
       expect(validate(printed), JSON.stringify(validate.errors)).to.equal(true);

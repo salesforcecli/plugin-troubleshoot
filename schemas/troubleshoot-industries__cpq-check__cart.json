@@ -11,7 +11,7 @@
         "accountId": {
           "type": "string"
         },
-        "failIdsFile": {
+        "reportFile": {
           "type": "string"
         },
         "status": {
@@ -33,7 +33,7 @@
     },
     "DiagnosticStatus": {
       "type": "string",
-      "enum": ["pass", "fail", "warning", "error"],
+      "enum": ["pass", "fail", "error"],
       "description": "Status of a diagnostic check"
     },
     "Finding": {
@@ -201,7 +201,7 @@
         },
         "report": {
           "type": "string",
-          "description": "Shown under a passing or warning result. Other checks leave this unset."
+          "description": "Shown under a passing result. Other checks leave this unset."
         }
       },
       "additionalProperties": false,

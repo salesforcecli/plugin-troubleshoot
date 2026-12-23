@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<!--
+  Report template for the Industries CPQ check-cart, check-catalog, and check-compiled-data commands.
+  The only placeholder is the report-data token inside the JSON script tag near the end. The command replaces it with the run's JSON.
+  Every table, row, and badge below is markup that lives here. The script copies the <template> elements and sets text.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Industries CPQ Check Report</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+        background: #f4f7fb;
+        color: #1f2933;
+        font-size: 15px;
+      }
+      header {
+        background: linear-gradient(90deg, #cfe4fb, #d9ecfa 60%, #e4f8ee);
+        padding: 20px;
+        border-bottom: 1px solid #dbe3ee;
+        text-align: center;
+      }
+      header h1 {
+        margin: 0;
+        font-size: 24px;
+      }
+      header .sub {
+        margin-top: 4px;
+        color: #52606d;
+      }
+      main {
+        max-width: 1600px;
+        margin: 0 auto;
+        padding: 20px;
+      }
+      .cards {
+        display: flex;
+        gap: 14px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+      }
+      .card {
+        flex: 1;
+        min-width: 180px;
+        background: #fff;
+        border: 1px solid #dbe3ee;
+        border-top: 3px solid #94a3b8;
+        border-radius: 10px;
+        padding: 12px 16px;
+      }
+      .card .label {
+        font-size: 12px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #52606d;
+      }
+      .card .value {
+        font-size: 20px;
+        font-weight: 700;
+        margin-top: 2px;
+        word-break: break-word;
+      }
+      .card.status-PASS {
+        border-top-color: #15803d;
+      }
+      .card.status-FAIL,
+      .card.status-TOOL_ERROR {
+        border-top-color: #b91c1c;
+      }
+      .summary {
+        background: #fff;
+        border: 1px solid #dbe3ee;
+        border-radius: 10px;
+        padding: 12px 16px;
+        margin-bottom: 14px;
+        line-height: 1.5;
+      }
+      .toolbar {
+        margin: 6px 0 14px;
+        color: #52606d;
+      }
+      h2 {
+        margin: 26px 0 8px;
+        font-size: 22px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        background: #fff;
+        border: 1px solid #dbe3ee;
+        table-layout: fixed;
+      }
+      th {
+        text-align: left;
+        font-size: 12px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #52606d;
+        background: #e8eef6;
+        padding: 8px;
+        border-bottom: 1px solid #dbe3ee;
+      }
+      td {
+        padding: 8px;
+        border-bottom: 1px solid #eef2f7;
+        vertical-align: top;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+      }
+      th.c-no,
+      td.c-no {
+        width: 40px;
+        color: #52606d;
+      }
+      th.c-validation {
+        width: 20%;
+      }
+      th.c-result {
+        width: 26%;
+      }
+      th.c-severity {
+        width: 96px;
+      }
+      th.c-impact {
+        width: 18%;
+      }
+      th.c-remediation {
+        width: 16%;
+      }
+      .badge {
+        display: inline-block;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 2px 9px;
+        border-radius: 10px;
+      }
+      .PASS {
+        background: #dcfce7;
+        color: #166534;
+      }
+      .FAIL,
+      .TOOL_ERROR {
+        background: #fee2e2;
+        color: #991b1b;
+      }
+      .CRITICAL {
+        background: #fee2e2;
+        color: #991b1b;
+      }
+      .HIGH {
+        background: #ffedd5;
+        color: #9a3412;
+      }
+      .MEDIUM {
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .LOW {
+        background: #dbeafe;
+        color: #1d4ed8;
+      }
+      ul.lines {
+        margin: 6px 0 0;
+        padding-left: 18px;
+        font-size: inherit;
+        font-family: inherit;
+      }
+      ul.lines ul {
+        margin: 2px 0 4px;
+        padding-left: 18px;
+      }
+      ul.lines:empty {
+        display: none;
+      }
+      .empty {
+        color: #7b8794;
+        font-style: italic;
+      }
+      .none {
+        padding: 12px;
+        background: #fff;
+        border: 1px solid #dbe3ee;
+        color: #52606d;
+      }
+      dl.facts {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 4px 16px;
+        background: #fff;
+        border: 1px solid #dbe3ee;
+        border-radius: 10px;
+        padding: 10px 16px;
+        margin: 0 0 10px;
+      }
+      dl.facts dt {
+        color: #52606d;
+      }
+      dl.facts dd {
+        margin: 0;
+        font-weight: 600;
+        overflow-wrap: anywhere;
+      }
+      dl.facts:empty {
+        display: none;
+      }
+      p.note {
+        margin: 6px 0;
+        color: #52606d;
+      }
+      .block {
+        margin: 14px 0;
+      }
+      .block h3 {
+        margin: 12px 0 6px;
+        font-size: 18px;
+      }
+      .block h4 {
+        margin: 0 0 6px;
+        font-size: 15px;
+      }
+      .table-wrap {
+        margin: 8px 0;
+      }
+      table.data th,
+      table.data td {
+        width: auto;
+      }
+      details {
+        background: #fff;
+        border: 1px solid #dbe3ee;
+        border-radius: 8px;
+        padding: 6px 12px;
+        margin: 6px 0;
+      }
+      details summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      body.failures-only tr.row-PASS {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1 id="title"></h1>
+      <div class="sub" id="generated"></div>
+    </header>
+    <main>
+      <div class="cards" id="cards"></div>
+      <div class="summary" id="summary"></div>
+      <label class="toolbar" id="toolbar"
+        ><input type="checkbox" id="failures-only" /> Show only failed and errored validations</label
+      >
+      <div id="groups"></div>
+      <div id="sections"></div>
+    </main>
+
+    <template id="card-template"
+      ><div class="card">
+        <div class="label"></div>
+        <div class="value"></div></div
+    ></template>
+
+    <template id="group-template">
+      <section>
+        <h2></h2>
+        <div class="none" hidden>No checks ran for this group.</div>
+        <table>
+          <thead>
+            <tr>
+              <th class="c-no">#</th>
+              <th class="c-validation">Validation</th>
+              <th class="c-result">Result</th>
+              <th class="c-severity">Severity</th>
+              <th class="c-impact">Possible Impact</th>
+              <th class="c-remediation">Remediation</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </section>
+    </template>
+
+    <template id="row-template">
+      <tr>
+        <td class="c-no"></td>
+        <td class="c-validation"></td>
+        <td class="c-result">
+          <span class="badge"></span>
+          <ul class="lines"></ul>
+        </td>
+        <td class="c-severity"><span class="badge"></span></td>
+        <td class="c-impact"></td>
+        <td class="c-remediation"></td>
+      </tr>
+    </template>
+
+    <template id="section-template">
+      <section>
+        <h2></h2>
+        <dl class="facts"></dl>
+        <div class="notes"></div>
+        <div class="tables"></div>
+        <div class="blocks"></div>
+      </section>
+    </template>
+
+    <template id="block-template">
+      <div class="block">
+        <h3></h3>
+        <h4></h4>
+        <div class="notes"></div>
+        <div class="tables"></div>
+        <div class="lists"></div>
+      </div>
+    </template>
+
+    <template id="table-template">
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </template>
+
+    <template id="list-template"
+      ><details>
+        <summary></summary>
+        <ul class="lines"></ul></details
+    ></template>
+    <template id="note-template"><p class="note"></p></template>
+    <template id="th-template"><th></th></template>
+    <template id="td-template"><td></td></template>
+    <template id="tr-template"><tr></tr></template>
+    <template id="fact-template"
+      ><div style="display: contents">
+        <dt></dt>
+        <dd></dd></div
+    ></template>
+
+    <template id="line-template"><li></li></template>
+    <template id="detail-list-template"><ul></ul></template>
+
+    <script type="application/json" id="report-data">
+      {{REPORT_DATA}}
+    </script>
+    <script>
+      (function () {
+        var data = JSON.parse(document.getElementById('report-data').textContent);
+        var clone = function (id) {
+          return document.getElementById(id).content.firstElementChild.cloneNode(true);
+        };
+
+        document.getElementById('title').textContent = data.title;
+        document.getElementById('generated').textContent = data.command + ' · ' + data.generatedAt;
+        document.getElementById('summary').textContent = 'Status: ' + data.status + '. ' + data.summary;
+
+        var cards = document.getElementById('cards');
+        var items = [{ label: 'Status', value: data.status, status: data.status }].concat(data.context);
+        items.forEach(function (item) {
+          var card = clone('card-template');
+          if (item.status) card.classList.add('status-' + item.status);
+          card.querySelector('.label').textContent = item.label;
+          card.querySelector('.value').textContent = item.value;
+          cards.appendChild(card);
+        });
+
+        var groups = document.getElementById('groups');
+        data.groups.forEach(function (group) {
+          var section = clone('group-template');
+          section.querySelector('h2').textContent = group.label;
+          var body = section.querySelector('tbody');
+          if (group.rows.length === 0) {
+            section.querySelector('.none').hidden = false;
+            section.querySelector('table').hidden = true;
+          }
+          group.rows.forEach(function (row) {
+            var tr = clone('row-template');
+            tr.classList.add('row-' + row.status);
+            tr.children[0].textContent = row.no;
+            tr.children[1].textContent = row.validation;
+            var result = tr.children[2];
+            result.querySelector('.badge').textContent = row.status;
+            result.querySelector('.badge').classList.add(row.status);
+            var list = result.querySelector('ul');
+            row.lines.forEach(function (line) {
+              var li = clone('line-template');
+              li.appendChild(document.createTextNode(line.text));
+              if (line.details.length > 0) {
+                var sub = clone('detail-list-template');
+                line.details.forEach(function (detail) {
+                  var item = clone('line-template');
+                  item.textContent = detail;
+                  sub.appendChild(item);
+                });
+                li.appendChild(sub);
+              }
+              list.appendChild(li);
+            });
+            var failed = row.status === 'FAIL';
+            var severity = tr.children[3].querySelector('.badge');
+            if (row.severity) {
+              severity.textContent = row.severity;
+              severity.classList.add(row.severity);
+            } else {
+              if (failed) severity.textContent = '-';
+              else severity.remove();
+            }
+            tr.children[4].textContent = row.impact || (failed ? '-' : '');
+            tr.children[5].textContent = row.remediation || (failed ? '-' : '');
+            body.appendChild(tr);
+          });
+          groups.appendChild(section);
+        });
+
+        var fillTable = function (table, spec) {
+          var head = table.querySelector('thead tr');
+          spec.columns.forEach(function (name) {
+            var th = clone('th-template');
+            th.textContent = name;
+            head.appendChild(th);
+          });
+          var body = table.querySelector('tbody');
+          spec.rows.forEach(function (cells) {
+            var tr = clone('tr-template');
+            cells.forEach(function (value) {
+              var td = clone('td-template');
+              td.textContent = value;
+              tr.appendChild(td);
+            });
+            body.appendChild(tr);
+          });
+        };
+        var fillNotes = function (target, notes) {
+          notes.forEach(function (text) {
+            var p = clone('note-template');
+            p.textContent = text;
+            target.appendChild(p);
+          });
+        };
+        var fillTables = function (target, tables) {
+          tables.forEach(function (spec) {
+            var wrap = clone('table-template');
+            fillTable(wrap.querySelector('table'), spec);
+            target.appendChild(wrap);
+          });
+        };
+        var fillLists = function (target, lists) {
+          lists.forEach(function (spec) {
+            var details = clone('list-template');
+            details.querySelector('summary').textContent = spec.label + ' (' + spec.items.length + ')';
+            var ul = details.querySelector('ul');
+            spec.items.forEach(function (item) {
+              var li = clone('line-template');
+              li.textContent = item;
+              ul.appendChild(li);
+            });
+            target.appendChild(details);
+          });
+        };
+
+        if (data.groups.length === 0) document.getElementById('toolbar').hidden = true;
+
+        var sections = document.getElementById('sections');
+        (data.sections || []).forEach(function (spec) {
+          var section = clone('section-template');
+          section.querySelector('h2').textContent = spec.heading;
+          var facts = section.querySelector('dl');
+          spec.facts.forEach(function (fact) {
+            var row = clone('fact-template');
+            row.querySelector('dt').textContent = fact.label;
+            row.querySelector('dd').textContent = fact.value;
+            facts.appendChild(row);
+          });
+          fillNotes(section.querySelector('.notes'), spec.notes);
+          fillTables(section.querySelector('.tables'), spec.tables);
+          var blocks = section.querySelector('.blocks');
+          spec.blocks.forEach(function (blockSpec) {
+            var block = clone('block-template');
+            var level = blockSpec.major ? 'h3' : 'h4';
+            block.querySelector(level).textContent = blockSpec.heading;
+            block.querySelector(level).hidden = blockSpec.heading === '';
+            block.querySelector(blockSpec.major ? 'h4' : 'h3').hidden = true;
+            fillNotes(block.querySelector('.notes'), blockSpec.notes);
+            fillTables(block.querySelector('.tables'), blockSpec.table ? [blockSpec.table] : []);
+            fillLists(block.querySelector('.lists'), blockSpec.lists);
+            blocks.appendChild(block);
+          });
+          sections.appendChild(section);
+        });
+
+        document.getElementById('failures-only').addEventListener('change', function (event) {
+          document.body.classList.toggle('failures-only', event.target.checked);
+        });
+      })();
+    </script>
+  </body>
+</html>

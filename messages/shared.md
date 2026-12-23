@@ -22,6 +22,14 @@ Price list %s was not found.
 
 - Confirm the id belongs to the org passed with --target-org, or omit --price-list-id to check every price list.
 
+# error.UnknownValidation
+
+Internal error: the validation id %s is not registered. This is a bug in the plugin.
+
+# error.UnknownValidation.actions
+
+- Report this problem at https://github.com/salesforcecli/plugin-troubleshoot/issues and include the command you ran and the validation id above.
+
 # error.BulkClauseUnsupported
 
 Bulk API 2.0 does not run queries that use %s.
@@ -42,10 +50,6 @@ A bulk query result could not be processed.
 
 Package namespace for CPQ custom objects and fields. When omitted, vlocity_cmt is used.
 
-# flags.output-dir.summary
-
-Existing directory where the file of failure ids is written. When omitted, no file is written.
-
 # results.status
 
 Status
@@ -54,21 +58,13 @@ Status
 
 Summary
 
-# results.failIds
+# results.reportFile
 
-Failure ids were written to %s
-
-# results.noChecks
-
-No checks ran.
+Report written to %s
 
 # results.pass
 
 PASS
-
-# results.warn
-
-WARN
 
 # results.fail
 
@@ -76,7 +72,7 @@ FAIL
 
 # results.error
 
-ERROR
+TOOL_ERROR
 
 # summary.errored
 
@@ -93,15 +89,3 @@ All %s passed
 # summary.none
 
 No %s ran
-
-# table.validation
-
-Validation
-
-# table.result
-
-Result
-
-# results.moreLines
-
-%s more

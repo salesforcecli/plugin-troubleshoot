@@ -30,7 +30,6 @@ describe('exit code', () => {
 
   it('sets 1 for fail and error only', () => {
     setExitCode('pass');
-    setExitCode('warning');
     expect(process.exitCode).to.equal(undefined);
     setExitCode('fail');
     expect(process.exitCode).to.equal(1);

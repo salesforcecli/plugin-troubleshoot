@@ -15,6 +15,7 @@
  */
 
 import type { OrgReader } from '../org-reader.js';
+import { cartValidation } from '../validation-risk.js';
 import { Finding } from '../../../types/diagnostic-results.js';
 import { GroupedCartChecks } from '../display-diagnostic.js';
 import {
@@ -36,18 +37,13 @@ const OPPORTUNITY_CONTEXT: CartContext = {
   lineItemObject: 'OpportunityLineItem',
 };
 
-const OPPORTUNITY_LINE_NUMBER =
-  'Check that LineNumber__c is populated and unique on OpportunityLineItem records, and a child line number has a parent line number';
-const OPPORTUNITY_ROOT =
-  'Check that RootItemId__c is populated on OpportunityLineItem records with a child LineNumber__c';
-const OPPORTUNITY_PARENT =
-  'Check that ParentItemId__c is populated on OpportunityLineItem records with a child LineNumber__c';
-const OPPORTUNITY_PRICING_LOG = 'Check that PricingLogData__c is skipped on OpportunityLineItem records';
-const OPPORTUNITY_PRICE_LIST = 'Check that PriceListId__c on the Opportunity references an active PriceList__c';
-const OPPORTUNITY_ATTRIBUTE_COUNT =
-  'Count OpportunityLineItem records and the attributes on each record from AttributeSelectedValues__c, or from JSONAttribute__c when AttributeSelectedValues__c is blank';
-const OPPORTUNITY_PRICEBOOK =
-  'Check that exactly one active PricebookEntry exists for the OpportunityLineItem Product2Id, the Opportunity Pricebook2Id, and CurrencyIsoCode';
+const OPPORTUNITY_LINE_NUMBER = cartValidation('opportunity.line-number');
+const OPPORTUNITY_ROOT = cartValidation('opportunity.root-item');
+const OPPORTUNITY_PARENT = cartValidation('opportunity.parent-item');
+const OPPORTUNITY_PRICING_LOG = cartValidation('opportunity.pricing-log');
+const OPPORTUNITY_PRICE_LIST = cartValidation('opportunity.price-list');
+const OPPORTUNITY_ATTRIBUTE_COUNT = cartValidation('opportunity.attribute-count');
+const OPPORTUNITY_PRICEBOOK = cartValidation('opportunity.pricebook');
 
 /** Return the Error message, or the text of any other thrown value. */
 function errorMessage(error: unknown): string {
@@ -100,7 +96,7 @@ export async function checkOpportunityRecords(opportunityId: string, conn: OrgRe
       {
         label: 'OpportunityLineItem',
         validations: [OPPORTUNITY_PRICING_LOG],
-        findings: [fetchFailure ?? checkMissingPricingLogData(loaded, true)],
+        findings: [fetchFailure ?? checkMissingPricingLogData(loaded)],
       },
       {
         label: 'OpportunityLineItem',

@@ -4,7 +4,7 @@ Compare CPQ source records with compiled CachedAPIResponse__c data.
 
 # description
 
-Runs bulk SOQL for the source entities and for compiled cache keys, then prints eligible, compiled, missing, and excluded counts. Each bulk job is listed first in a table: Validation says why that job ran, and Reads names the object or cache type. A missing line is an eligible id that is not on an effective Active or Processing snapshot. An excluded line is a record the compiler skips, with the reason.
+Runs bulk SOQL for the source entities and for compiled cache keys, then writes eligible, compiled, missing, and excluded counts to an HTML report in the current directory. The report also lists each validation that ran and the object it read. A missing line is an eligible id that is not on an effective Active or Processing snapshot. An excluded line is a record the compiler skips, with the reason.
 
 The compile family is cart when the largest snapshot has cartCompiledOfferHierarchy, and standard DC when it has compiledOfferHierarchy. Every check uses that snapshot set. Payloads are read from the newest snapshot that has the cache key, with overflow rows joined. ApiResponse__c is read only when the id is inside the JSON.
 
@@ -12,7 +12,7 @@ The command reads CpqConfigurationSetup__c to decide which compile rules apply. 
 
 When --price-list-id is omitted, every PriceList__c record in the org is checked. Each price list is validated on its own, including its active child price lists.
 
-The terminal lists at most 100 ids, keys, or related lines for each check, then + <count> more. Every failure id from the run is written to `check-compiled-data_fail-ids_<dd-mm-yyyy-hh-mm-ss>.txt` in the directory passed with --output-dir. When the flag is omitted, no file is written.
+The terminal shows only the status, a summary, and the report path. The report lists every missing id, excluded id, and cache key, with no cap. The report is also written when --json is used.
 
 # examples
 
@@ -24,10 +24,6 @@ The terminal lists at most 100 ids, keys, or related lines for each check, then 
 
   <%= config.bin %> <%= command.id %> --price-list-id a3Hxx0000004C93EAE --target-org my-org
 
-- Compare compiled cache rows for a price list and write the failure ids to a directory:
-
-  <%= config.bin %> <%= command.id %> --price-list-id a3Hxx0000004C93EAE --output-dir ./reports --target-org my-org
-
 - Compare compiled cache rows in an org that uses an explicit CPQ package namespace:
 
   <%= config.bin %> <%= command.id %> --namespace vlocity_cmt --target-org my-org
@@ -36,29 +32,45 @@ The terminal lists at most 100 ids, keys, or related lines for each check, then 
 
 Price list whose compiled offer, price, promotion, and context-rule data is checked. Child price lists that are active are included. When omitted, every price list in the org is checked.
 
-# results.queries
+# command.header
 
-Bulk queries for this price list. Each row is one bulk job.
+Industries CPQ: Check Compiled Data
+
+# report.title
+
+Industries CPQ: Check Compiled Data Report
+
+# progress.priceList
+
+Price list %s
+
+# progress.fetch
+
+Fetching %s
+
+# progress.compare
+
+Comparing with CachedAPIResponse__c records of type '%s'
+
+# progress.skipped
+
+Comparison of CachedAPIResponse__c records of type '%s' skipped due to no records in DB
+
+# progress.compare.many
+
+Comparing with CachedAPIResponse__c records of types '%s'
 
 # results.header
 
-Compiled data validation for PriceList %s
-
-# results.priceListEntities
-
-Compile jobs for this price list, in the order the compile runs. Each step under a job has its own counts, then any missing or excluded ids.
+Price list: %s
 
 # results.orgHeader
 
 Compiled data not tied to a price list
 
-# results.noPriceLists
-
-No price lists were found.
-
 # results.snapshots
 
-Configuration snapshots in scope
+Snapshots
 
 # results.noSnapshots
 
@@ -80,65 +92,13 @@ No source records are missing from the compiled cache.
 
 Cache keys found on an older snapshot than the largest
 
-# results.processingSnapshot
-
-The largest configuration snapshot is still Processing, so a compile may be running.
-
 # results.unreadable
 
 Unreadable compiled payloads
 
-# results.featureDefault
-
-CpqConfigurationSetup__c could not be read. Order-only and versioning filters are off.
-
-# results.priceListFailed
-
-Could not check price list %s: %s
-
 # results.inactivePriceLists
 
-%s inactive price list(s) were not checked:
-
-# results.listing
-
-Listing price lists
-
-# results.comparing
-
-Comparing compiled cache for PriceList %s
-
-# results.priceList
-
-Price list: %s
-
-# results.namespace
-
-Namespace: %s
-
-# results.compileFamily
-
-Compile family: %s
-
-# results.orderOnly
-
-Order-only rules: %s
-
-# results.versioning
-
-Product versioning: %s
-
-# results.enhancedCaching
-
-Enhanced compile caching: %s
-
-# results.nonOrderable
-
-Non-orderable products in procedures: %s
-
-# results.largestSnapshot
-
-Largest snapshot: %s
+%s inactive price list(s) were not checked
 
 # results.selectedSnapshot
 
@@ -148,6 +108,14 @@ Selected snapshot: %s
 
 Selected snapshot: %s (%s)
 
+# results.priceLists
+
+Price lists
+
+# results.runSummary
+
+%s price list(s) checked: %s passed, %s failed, %s could not be checked
+
 # results.none
 
 none
@@ -155,10 +123,6 @@ none
 # results.notFiltered
 
 not filtered
-
-# results.cacheType
-
-Type__c: %s
 
 # results.missingHeading
 
@@ -175,22 +139,6 @@ Missing %s
 # results.excludedRule
 
 Excluded %s
-
-# validation.list-price-lists
-
-List every price list in the org
-
-# failIds.staleCacheKey
-
-Stale cache key
-
-# failIds.unreadableCacheKey
-
-Unreadable cache key
-
-# table.reads
-
-Reads
 
 # table.snapshotId
 

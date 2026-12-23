@@ -146,7 +146,20 @@ describe('validateCompiledData', () => {
       validation: 'Read compiled configuration rules for the relationship and filter ids inside the JSON',
       reads: 'compiledAdvancedRule',
     });
-    expect(progress.filter((entry) => entry.job === 'Compile Rules').map((entry) => entry.step)).to.deep.equal([
+    // A key lookup in the setup index runs no query, but it is still reported so the job names the cache type.
+    expect(
+      progress.filter((entry) => entry.lookup && entry.job === 'Compile Rules').map((entry) => entry.reads)
+    ).to.deep.equal(['compiledAdvancedRule']);
+    // A comparison that has no source records is reported as skipped, and is never also a query.
+    expect(progress.filter((entry) => entry.skipped).map((entry) => `${entry.job}: ${entry.reads}`)).to.deep.equal([
+      'Compile Context Rules: compiledContextDimension',
+      'Compile Mappers: cartCompiledOfferHierarchy',
+    ]);
+    expect(
+      progress
+        .filter((entry) => entry.job === 'Compile Rules' && !entry.lookup && !entry.skipped)
+        .map((entry) => entry.step)
+    ).to.deep.equal([
       'vlocity_cmt__Rule__c',
       'vlocity_cmt__Rule__c',
       'vlocity_cmt__Rule__c',

@@ -100,20 +100,13 @@ async function rootsFromOrderProducts(conn: OrgReader, items: Array<LineLink & {
   return [...roots];
 }
 
-/** Return a failure when the bundle could not be loaded, or a warning when the cart has no root assets. */
-export function bundleSkip(bundle: CartAssetBundle, check: string, subject: string): Finding | undefined {
+/** Return an error finding when the bundle could not be loaded. A cart with no root assets never reaches the asset checks. */
+export function bundleSkip(bundle: CartAssetBundle, check: string): Finding | undefined {
   if (bundle.loadError) {
     return {
       check,
       status: 'error',
       message: `Failed to resolve the root asset bundle: ${bundle.loadError}`,
-    };
-  }
-  if (bundle.rootRefs.length === 0) {
-    return {
-      check,
-      status: 'warning',
-      message: `No root asset bundle is linked to the cart line items; skipped ${subject}`,
     };
   }
   return undefined;

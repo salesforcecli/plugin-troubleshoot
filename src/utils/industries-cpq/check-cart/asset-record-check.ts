@@ -15,6 +15,7 @@
  */
 
 import type { OrgReader } from '../org-reader.js';
+import { cartValidation } from '../validation-risk.js';
 import { AffectedRecord, Finding } from '../../../types/diagnostic-results.js';
 import { CatalogCheck } from '../display-diagnostic.js';
 import { forEachBundleAsset, queryBundleAssets, bundleSkip, CartAssetBundle } from './asset-bundle.js';
@@ -41,41 +42,20 @@ function errorMessage(error: unknown): string {
  * Turn a bundle skip into the finding list a check returns, or undefined when the bundle can be
  * checked.
  */
-function skipped(bundle: CartAssetBundle, check: string, subject: string): Finding[] | undefined {
-  const finding = bundleSkip(bundle, check, subject);
+function skipped(bundle: CartAssetBundle, check: string): Finding[] | undefined {
+  const finding = bundleSkip(bundle, check);
   return finding ? [finding] : undefined;
 }
 
-const ASSET_BUNDLE_COUNT =
-  'Count line numbers and attributes in each Asset bundle from AttributeSelectedValues__c, or from JSONAttribute__c when AttributeSelectedValues__c is blank';
+const ASSET_BUNDLE_COUNT = cartValidation('asset.bundle-count');
 
-const ASSET_LINE_NUMBER_CHECK =
-  'Check that LineNumber__c is populated and unique on Asset records, and records created by Migration User use the 0001.0001 format';
+const ASSET_LINE_NUMBER_CHECK = cartValidation('asset.line-number');
 
-const ASSET_PARENT_CHECK = 'Check that ParentItemId__c is populated on Asset records with a child LineNumber__c';
+const ASSET_PARENT_CHECK = cartValidation('asset.parent-item');
 
-const ASSET_REFERENCE_CHECK =
-  'Check that Product2Id, RootItemId__c, AssetReferenceId__c, and PriceListId__c are populated on Asset records';
+const ASSET_REFERENCE_CHECK = cartValidation('asset.reference-fields');
 
-const ASSET_COMMERCIAL_CHECK =
-  'Check that OrderProductId__c is populated on Asset records when Status is not Inactive, and Price and Quantity are populated when ProvisioningStatus__c is Active';
-
-/** Return a failed asset check when the cart bundle could not be resolved. */
-export function unreadableBundleChecks(loadError: string): CatalogCheck[] {
-  return [
-    {
-      label: 'Asset',
-      validations: ['Check the root asset bundle linked from the cart line items'],
-      findings: [
-        {
-          check: 'asset_bundle',
-          status: 'error',
-          message: `Failed to resolve the root asset bundle: ${loadError}`,
-        },
-      ],
-    },
-  ];
-}
+const ASSET_COMMERCIAL_CHECK = cartValidation('asset.commercial-fields');
 
 /** Run asset bundle, line number, parent, reference, and commercial checks. */
 export async function checkAssetRecords(bundle: CartAssetBundle, conn: OrgReader): Promise<CatalogCheck[]> {
@@ -116,7 +96,7 @@ function mergeFindings(check: string, parts: Finding[], passMessage: string): Fi
   const affectedRecords = problems.flatMap((part) => part.affectedRecords ?? []);
   return {
     check,
-    status: problems.some((part) => part.status === 'fail') ? 'fail' : 'warning',
+    status: problems.some((part) => part.status === 'fail') ? 'fail' : 'error',
     message: problems.map((part) => part.message).join(' '),
     affectedRecords: affectedRecords.length > 0 ? affectedRecords : undefined,
   };
@@ -127,7 +107,7 @@ function mergeFindings(check: string, parts: Finding[], passMessage: string): Fi
  * User.
  */
 async function checkLineNumberIntegrity(bundle: CartAssetBundle, conn: OrgReader): Promise<Finding[]> {
-  const skip = skipped(bundle, 'asset_line_number_integrity', 'asset line numbers');
+  const skip = skipped(bundle, 'asset_line_number_integrity');
   if (skip) return skip;
   return [
     mergeFindings(
@@ -144,16 +124,12 @@ async function checkLineNumberIntegrity(bundle: CartAssetBundle, conn: OrgReader
 
 /** Check ParentItemId__c on assets whose line number is a child. */
 async function checkParentIntegrity(bundle: CartAssetBundle, conn: OrgReader): Promise<Finding[]> {
-  return (
-    skipped(bundle, 'child_asset_parent_integrity', 'asset parent items') ?? [
-      await checkChildAssetParentFields(bundle, conn),
-    ]
-  );
+  return skipped(bundle, 'child_asset_parent_integrity') ?? [await checkChildAssetParentFields(bundle, conn)];
 }
 
 /** Check originating order line, price, and quantity on assets in the bundle. */
 async function checkCommercialIntegrity(bundle: CartAssetBundle, conn: OrgReader): Promise<Finding[]> {
-  const skip = skipped(bundle, 'asset_commercial', 'asset order line, price, and quantity');
+  const skip = skipped(bundle, 'asset_commercial');
   if (skip) return skip;
   const [orderLines, prices] = await Promise.all([
     checkOriginatingOrderIntegrity(bundle, conn),
