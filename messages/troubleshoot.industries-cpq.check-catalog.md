@@ -1,22 +1,16 @@
 # summary
 
-Diagnose CPQ product, attribute, and rule configuration.
+Runs validation checks on EPC Catalog related to Product Hierarchy, Rules, Pricing
 
 # description
 
-Runs every catalog validation against the whole org. Each validation group is a table in the HTML report with Validation and Result columns, plus Severity, Possible Impact, and Remediation for a failing validation. Result is PASS, FAIL, or TOOL_ERROR. For every validation, see https://github.com/salesforcecli/plugin-troubleshoot/blob/main/VALIDATIONS.md.
-
-The report is written to `check-catalog_report_<dd-mm-yyyy-hh-mm-ss>.html` in the current directory, with every affected id listed. The terminal prints only the status, the summary, and the report path.
+The output is generated as an HTML report in the current directory, named like `check-catalog_report_<dd-mm-yyyy-hh-mm-ss>.html`, with every affected id listed. The terminal prints only the status, the summary, and the report path.
 
 # examples
 
 - Run the catalog checks:
 
   <%= config.bin %> <%= command.id %> --target-org my-org
-
-- Run the catalog checks in an org that uses an explicit CPQ package namespace:
-
-  <%= config.bin %> <%= command.id %> --namespace vlocity_cmt --target-org my-org
 
 # results.header
 
