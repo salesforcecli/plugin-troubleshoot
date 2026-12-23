@@ -1,3 +1,9 @@
+## [1.0.7](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.6...1.0.7) (2026-12-23)
+
+### Bug Fixes
+
+- **deps:** bump semver from 5.7.2 to 5.7.3 ([#27](https://github.com/salesforcecli/plugin-troubleshoot/issues/27)) ([b999d1d](https://github.com/salesforcecli/plugin-troubleshoot/commit/b999d1d9426bc39cb0c62f32e610e6839e30d862))
+
 ## [1.0.6](https://github.com/salesforcecli/plugin-troubleshoot/compare/1.0.5...1.0.6) (2026-12-17)
 
 ### Bug Fixes
