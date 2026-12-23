@@ -1,32 +1,22 @@
 # summary
 
-Compare CPQ source records with compiled CachedAPIResponse__c data.
+Compares CPQ Catalog records with compiled CachedAPIResponse__c data and identifies missing records in the Compiled data.
 
 # description
 
-Runs bulk SOQL for the source entities and for compiled cache keys, then writes eligible, compiled, missing, and excluded counts to an HTML report in the current directory. The report also lists each validation that ran and the object it read. A missing line is an eligible id that is not on an effective Active or Processing snapshot. An excluded line is a record the compiler skips, with the reason.
-
-The compile family is cart when the largest snapshot has cartCompiledOfferHierarchy, and standard DC when it has compiledOfferHierarchy. Every check uses that snapshot set. Payloads are read from the newest snapshot that has the cache key, with overflow rows joined. ApiResponse__c is read only when the id is inside the JSON.
-
-The command reads CpqConfigurationSetup__c to decide which compile rules apply. Order-only is on when CPQNext is true and CPQNext1b is not. Versioning is on when Versioning is true and VersioningTestMode is not. IncludeNonOrderableInPCPCompilation defaults to true.
-
 When --price-list-id is omitted, every PriceList__c record in the org is checked. Each price list is validated on its own, including its active child price lists.
 
-The terminal shows only the status, a summary, and the report path. The report lists every missing id, excluded id, and cache key, with no cap. The report is also written when --json is used.
+The output is generated as an HTML report in the current directory, named like `check-compiled-data_report_<dd-mm-yyyy-hh-mm-ss>.html`. The terminal prints only the status, the summary, and the report path.
 
 # examples
-
-- Compare compiled cache rows for every price list in the org:
-
-  <%= config.bin %> <%= command.id %> --target-org my-org
 
 - Compare compiled cache rows for a price list:
 
   <%= config.bin %> <%= command.id %> --price-list-id a3Hxx0000004C93EAE --target-org my-org
 
-- Compare compiled cache rows in an org that uses an explicit CPQ package namespace:
+- Compare compiled cache rows for every price list in the org:
 
-  <%= config.bin %> <%= command.id %> --namespace vlocity_cmt --target-org my-org
+  <%= config.bin %> <%= command.id %> --target-org my-org
 
 # flags.price-list-id.summary
 

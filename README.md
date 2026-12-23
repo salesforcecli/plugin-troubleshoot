@@ -63,7 +63,7 @@ The validations for these commands are in [VALIDATIONS.md](VALIDATIONS.md).
 
 ## `sf troubleshoot industries-cpq check-cart`
 
-Diagnose CPQ asset, cart, and pricing configuration.
+Runs validation checks on Cart, Cart line items and associated Assets
 
 ```
 USAGE
@@ -77,23 +77,22 @@ FLAGS
       --cart-id=<value>      (required) Order (801), Quote (0Q0), or Opportunity (006) cart. The prefix selects the
                              record checks. Asset checks use the root asset bundle linked from the cart line items.
       --namespace=<value>    [default: vlocity_cmt] Package namespace for CPQ custom objects and fields. When omitted,
-                             vlocity_cmt is used.
+                             vlocity_cmt is used (Optional).
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
   --json               Format output as json.
 
 DESCRIPTION
-  Diagnose CPQ asset, cart, and pricing configuration.
+  Runs validation checks on Cart, Cart line items and associated Assets
 
-  Results are written to an HTML report with one table per object, with Validation and Result columns. A failing
-  validation also shows Severity, Possible Impact, and Remediation. Result is PASS, FAIL, or TOOL_ERROR. --cart-id is an
-  Order, Quote, or Opportunity id. The id prefix selects that record's checks. Asset checks use the root asset bundle
-  linked from the cart line items, not every asset on the account. For every validation, see
-  https://github.com/salesforcecli/plugin-troubleshoot/blob/main/VALIDATIONS.md.
+  A failing validation also shows Severity, Possible Impact, and Remediation. Result is PASS, FAIL, or TOOL_ERROR.
+  --cart-id is an Order, Quote, or Opportunity id. The id prefix selects that record's checks. Asset checks use the root
+  asset bundle linked from the cart line items, not every asset on the account.
 
-  The report is written to `check-cart_report_<dd-mm-yyyy-hh-mm-ss>.html` in the current directory, with every affected
-  id listed. The terminal prints only the status, the summary, and the report path.
+  The output is generated as an HTML report in the current directory, named like
+  `check-cart_report_<dd-mm-yyyy-hh-mm-ss>.html`, with every affected id listed. The terminal prints only the status,
+  the summary, and the report path.
 
 EXAMPLES
   Check an order cart:
@@ -107,18 +106,13 @@ EXAMPLES
   Check an opportunity cart:
 
     $ sf troubleshoot industries-cpq check-cart --cart-id 006000000000001 --target-org my-org
-
-  Check an order cart in an org that uses an explicit CPQ package namespace:
-
-    $ sf troubleshoot industries-cpq check-cart --cart-id 801000000000001 --namespace vlocity_cmt --target-org \
-      my-org
 ```
 
-_See code: [src/commands/troubleshoot/industries-cpq/check-cart.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/1.0.9/src/commands/troubleshoot/industries-cpq/check-cart.ts)_
+_See code: [src/commands/troubleshoot/industries-cpq/check-cart.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/v1.0.9/src/commands/troubleshoot/industries-cpq/check-cart.ts)_
 
 ## `sf troubleshoot industries-cpq check-catalog`
 
-Diagnose CPQ product, attribute, and rule configuration.
+Runs validation checks on EPC Catalog related to Product Hierarchy, Rules, Pricing
 
 ```
 USAGE
@@ -130,38 +124,30 @@ FLAGS
                              configuration variable is already set.
       --api-version=<value>  Override the api version used for api requests made by this command
       --namespace=<value>    [default: vlocity_cmt] Package namespace for CPQ custom objects and fields. When omitted,
-                             vlocity_cmt is used.
+                             vlocity_cmt is used (Optional).
 
 GLOBAL FLAGS
   --flags-dir=<value>  Import flag values from a directory.
   --json               Format output as json.
 
 DESCRIPTION
-  Diagnose CPQ product, attribute, and rule configuration.
+  Runs validation checks on EPC Catalog related to Product Hierarchy, Rules, Pricing
 
-  Runs every catalog validation against the whole org. Each validation group is a table in the HTML report with
-  Validation and Result columns, plus Severity, Possible Impact, and Remediation for a failing validation. Result is
-  PASS, FAIL, or TOOL_ERROR. For every validation, see
-  https://github.com/salesforcecli/plugin-troubleshoot/blob/main/VALIDATIONS.md.
-
-  The report is written to `check-catalog_report_<dd-mm-yyyy-hh-mm-ss>.html` in the current directory, with every
-  affected id listed. The terminal prints only the status, the summary, and the report path.
+  The output is generated as an HTML report in the current directory, named like
+  `check-catalog_report_<dd-mm-yyyy-hh-mm-ss>.html`, with every affected id listed. The terminal prints only the status,
+  the summary, and the report path.
 
 EXAMPLES
   Run the catalog checks:
 
     $ sf troubleshoot industries-cpq check-catalog --target-org my-org
-
-  Run the catalog checks in an org that uses an explicit CPQ package namespace:
-
-    $ sf troubleshoot industries-cpq check-catalog --namespace vlocity_cmt --target-org my-org
 ```
 
-_See code: [src/commands/troubleshoot/industries-cpq/check-catalog.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/1.0.9/src/commands/troubleshoot/industries-cpq/check-catalog.ts)_
+_See code: [src/commands/troubleshoot/industries-cpq/check-catalog.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/v1.0.9/src/commands/troubleshoot/industries-cpq/check-catalog.ts)_
 
 ## `sf troubleshoot industries-cpq check-compiled-data`
 
-Compare CPQ source records with compiled CachedAPIResponse__c data.
+Compares CPQ Catalog records with compiled CachedAPIResponse__c data and identifies missing records in the Compiled data.
 
 ```
 USAGE
@@ -173,7 +159,7 @@ FLAGS
                                configuration variable is already set.
       --api-version=<value>    Override the api version used for api requests made by this command
       --namespace=<value>      [default: vlocity_cmt] Package namespace for CPQ custom objects and fields. When omitted,
-                               vlocity_cmt is used.
+                               vlocity_cmt is used (Optional).
       --price-list-id=<value>  Price list whose compiled offer, price, promotion, and context-rule data is checked.
                                Child price lists that are active are included. When omitted, every price list in the org
                                is checked.
@@ -183,40 +169,25 @@ GLOBAL FLAGS
   --json               Format output as json.
 
 DESCRIPTION
-  Compare CPQ source records with compiled CachedAPIResponse__c data.
-
-  Runs bulk SOQL for the source entities and for compiled cache keys, then writes eligible, compiled, missing, and
-  excluded counts to an HTML report in the current directory. The report also lists each validation that ran and the
-  object it read. A missing line is an eligible id that is not on an effective Active or Processing snapshot. An
-  excluded line is a record the compiler skips, with the reason.
-
-  The compile family is cart when the largest snapshot has cartCompiledOfferHierarchy, and standard DC when it has
-  compiledOfferHierarchy. Every check uses that snapshot set. Payloads are read from the newest snapshot that has the
-  cache key, with overflow rows joined. ApiResponse__c is read only when the id is inside the JSON.
-
-  The command reads CpqConfigurationSetup__c to decide which compile rules apply. Order-only is on when CPQNext is true
-  and CPQNext1b is not. Versioning is on when Versioning is true and VersioningTestMode is not.
-  IncludeNonOrderableInPCPCompilation defaults to true.
+  Compares CPQ Catalog records with compiled CachedAPIResponse__c data and identifies missing records in the Compiled
+  data.
 
   When --price-list-id is omitted, every PriceList__c record in the org is checked. Each price list is validated on its
   own, including its active child price lists.
 
-  The terminal shows only the status, a summary, and the report path. The report lists every missing id, excluded id,
-  and cache key, with no cap. The report is also written when --json is used.
+  The output is generated as an HTML report in the current directory, named like
+  `check-compiled-data_report_<dd-mm-yyyy-hh-mm-ss>.html`. The terminal prints only the status, the summary, and the
+  report path.
 
 EXAMPLES
-  Compare compiled cache rows for every price list in the org:
-
-    $ sf troubleshoot industries-cpq check-compiled-data --target-org my-org
-
   Compare compiled cache rows for a price list:
 
     $ sf troubleshoot industries-cpq check-compiled-data --price-list-id a3Hxx0000004C93EAE --target-org my-org
 
-  Compare compiled cache rows in an org that uses an explicit CPQ package namespace:
+  Compare compiled cache rows for every price list in the org:
 
-    $ sf troubleshoot industries-cpq check-compiled-data --namespace vlocity_cmt --target-org my-org
+    $ sf troubleshoot industries-cpq check-compiled-data --target-org my-org
 ```
 
-_See code: [src/commands/troubleshoot/industries-cpq/check-compiled-data.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/1.0.9/src/commands/troubleshoot/industries-cpq/check-compiled-data.ts)_
+_See code: [src/commands/troubleshoot/industries-cpq/check-compiled-data.ts](https://github.com/salesforcecli/plugin-troubleshoot/blob/v1.0.9/src/commands/troubleshoot/industries-cpq/check-compiled-data.ts)_
 <!-- commandsstop -->

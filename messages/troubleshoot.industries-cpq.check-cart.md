@@ -1,12 +1,12 @@
 # summary
 
-Diagnose CPQ asset, cart, and pricing configuration.
+Runs validation checks on Cart, Cart line items and associated Assets
 
 # description
 
-Results are written to an HTML report with one table per object, with Validation and Result columns. A failing validation also shows Severity, Possible Impact, and Remediation. Result is PASS, FAIL, or TOOL_ERROR. --cart-id is an Order, Quote, or Opportunity id. The id prefix selects that record's checks. Asset checks use the root asset bundle linked from the cart line items, not every asset on the account. For every validation, see https://github.com/salesforcecli/plugin-troubleshoot/blob/main/VALIDATIONS.md.
+A failing validation also shows Severity, Possible Impact, and Remediation. Result is PASS, FAIL, or TOOL_ERROR. --cart-id is an Order, Quote, or Opportunity id. The id prefix selects that record's checks. Asset checks use the root asset bundle linked from the cart line items, not every asset on the account.
 
-The report is written to `check-cart_report_<dd-mm-yyyy-hh-mm-ss>.html` in the current directory, with every affected id listed. The terminal prints only the status, the summary, and the report path.
+The output is generated as an HTML report in the current directory, named like `check-cart_report_<dd-mm-yyyy-hh-mm-ss>.html`, with every affected id listed. The terminal prints only the status, the summary, and the report path.
 
 # examples
 
@@ -21,10 +21,6 @@ The report is written to `check-cart_report_<dd-mm-yyyy-hh-mm-ss>.html` in the c
 - Check an opportunity cart:
 
   <%= config.bin %> <%= command.id %> --cart-id 006000000000001 --target-org my-org
-
-- Check an order cart in an org that uses an explicit CPQ package namespace:
-
-  <%= config.bin %> <%= command.id %> --cart-id 801000000000001 --namespace vlocity_cmt --target-org my-org
 
 # flags.cart-id.summary
 

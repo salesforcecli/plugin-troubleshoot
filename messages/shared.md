@@ -48,7 +48,7 @@ A bulk query result could not be processed.
 
 # flags.namespace.summary
 
-Package namespace for CPQ custom objects and fields. When omitted, vlocity_cmt is used.
+Package namespace for CPQ custom objects and fields. When omitted, vlocity_cmt is used (Optional).
 
 # results.status
 
