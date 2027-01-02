@@ -25,7 +25,7 @@
     "eslint": "^10.17.0",
     "eslint-config-salesforce-typescript": "^7.0.13",
     "eslint-plugin-security": "^4.2.1",
-    "eslint-plugin-sf-plugin": "^3.0.4",
+    "eslint-plugin-sf-plugin": "^3.0.10",
     "knip": "^6.49.0",
     "oclif": "^5.0.2",
     "ts-node": "^10.9.2",
